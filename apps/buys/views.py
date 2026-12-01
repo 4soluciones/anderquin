@@ -403,7 +403,8 @@ def get_buy_order_list(request):
                 'client_reference_entity', 
                 'user'
             ).prefetch_related(
-                Prefetch('purchasedetail_set', queryset=PurchaseDetail.objects.select_related('client_entity'))
+                Prefetch('purchasedetail_set', queryset=PurchaseDetail.objects.select_related('client_entity')),
+                'user__worker_set__employee'
             ).only(
                 'id', 'purchase_date', 'bill_number', 'supplier', 'client_reference',
                 'client_reference_entity', 'delivery_address', 'user', 'status',
@@ -441,6 +442,9 @@ def get_dict_order_list(purchase_set):
             parent_purchase_get = parent_purchase_set.last()
             purchase_parent = parent_purchase_get.id
 
+        worker = p.user.worker_set.last() if p.user and hasattr(p.user, 'worker_set') else None
+        user_names = worker.employee.names if worker and worker.employee else '-'
+
         item_purchase = {
             'id': p.id,
             'purchase_parent': purchase_parent,
@@ -450,7 +454,7 @@ def get_dict_order_list(purchase_set):
             'client_reference': p.client_reference.names if p.client_reference else '-',
             'client_entity': client_entity_names,
             'delivery_address': p.delivery_address or '-',
-            'user': p.user.worker_set.last().employee.names if p.user and hasattr(p.user, 'worker_set') and p.user.worker_set.exists() else '-',
+            'user': user_names,
             'status_store_text': p.get_status_display(),
             'status_store': p.status,
             'status_bill': p.bill_status,
