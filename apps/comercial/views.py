@@ -20,7 +20,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models.fields.files import ImageFieldFile
 from django.template import loader
 from datetime import datetime
-from django.db import DatabaseError, IntegrityError
+from django.db import DatabaseError, IntegrityError, transaction
 from django.core import serializers
 from datetime import date
 # Create your views here.
@@ -1448,6 +1448,7 @@ def get_plate_by_vehicle(request):
     return JsonResponse({'error': True, 'message': 'Error de peticion.'})
 
 
+@transaction.atomic
 def save_guide(request):
     if request.method == 'GET':
         user_id = request.user.id
@@ -1490,8 +1491,18 @@ def save_guide(request):
         cod_siaf = data_guide["cod_siaf"]
 
         contract_detail_obj = None
-        if contract_detail:
-            contract_detail_obj = ContractDetail.objects.get(id=int(contract_detail))
+        raw_contract = str(contract_detail or '').split(',')[0].strip()
+        if raw_contract:
+            try:
+                contract_detail_obj = ContractDetail.objects.get(id=int(raw_contract))
+            except (ContractDetail.DoesNotExist, TypeError, ValueError):
+                transaction.set_rollback(True)
+                return JsonResponse({'error': 'El detalle del contrato no existe.'}, status=HTTPStatus.BAD_REQUEST)
+
+        details = data_guide.get('Details') or []
+        if not isinstance(details, list) or len(details) == 0:
+            transaction.set_rollback(True)
+            return JsonResponse({'error': 'La guía no tiene productos.'}, status=HTTPStatus.BAD_REQUEST)
 
         client_obj = None
         motive_obj = None
@@ -1548,7 +1559,7 @@ def save_guide(request):
         )
         guide_obj.save()
 
-        for detail in data_guide['Details']:
+        for detail in details:
             product_id = int(detail['Product'])
             product_obj = Product.objects.get(id=product_id)
             quantity = decimal.Decimal(detail['Quantity'])
@@ -1587,7 +1598,7 @@ def save_guide(request):
         return JsonResponse({
             'pk': guide_obj.id,
             'message': 'Guia Registrada',
-            'contract': guide_obj.contract_detail.id,
+            'contract': guide_obj.contract_detail_id,
         }, status=HTTPStatus.OK)
 
 
