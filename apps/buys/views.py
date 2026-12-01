@@ -2680,9 +2680,16 @@ def report_contracts(request):
                     guide_serial = guide_obj.serial
                     guide_correlative = guide_obj.correlative
                     guide_number = '-'.join(str(x) for x in (guide_serial, guide_correlative) if x) or None
-                    guide_created = guide_obj.created_at
-                    guide_created_datetime = datetime.combine(guide_created, datetime.min.time())
-                    days_difference_two = (guide_created_datetime - my_date).days
+                    guide_issue = guide_obj.date_issue
+                    guide_created = guide_issue
+                    if isinstance(guide_issue, datetime):
+                        guide_issue_datetime = guide_issue.replace(tzinfo=None) if guide_issue.tzinfo else guide_issue
+                    elif guide_issue:
+                        guide_issue_datetime = datetime.combine(guide_issue, datetime.min.time())
+                    else:
+                        guide_issue_datetime = None
+                    if guide_issue_datetime is not None:
+                        days_difference_two = (guide_issue_datetime - my_date).days
                 else:
                     c_datetime = datetime.combine(d.date, datetime.min.time()) if d.date else my_date
                     days_difference = (c_datetime - my_date).days
