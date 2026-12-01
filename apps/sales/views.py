@@ -4482,21 +4482,29 @@ def assign_to_warehouse(request):
     if not bill_detail_set.exists():
         return JsonResponse({'error': 'Sin detalles.', 'detalle': 'La factura no tiene detalles comprados pendientes de ingreso.'}, status=HTTPStatus.BAD_REQUEST)
 
-    detail_dict = []
+    def _format_qty(value):
+        number = decimal.Decimal(value or 0)
+        if number == number.to_integral_value():
+            return str(int(number))
+        return format(number.normalize(), 'f')
+
+    detail_bill = []
     for b in bill_detail_set:
         product_obj_detail = b.product.productdetail_set.filter(unit=b.unit).first() or b.product.productdetail_set.order_by('quantity_minimum').first()
         quantity_minimum = decimal.Decimal(product_obj_detail.quantity_minimum) if product_obj_detail and product_obj_detail.quantity_minimum else decimal.Decimal('1')
         if quantity_minimum <= 0:
             quantity_minimum = decimal.Decimal('1')
-        detail_dict.append({
+        quantity = decimal.Decimal(b.quantity or 0)
+        detail_bill.append({
             'id': b.id,
             'product_id': b.product.id,
             'product_name': b.product.name,
             'unit_id': b.unit.id,
             'unit_name': b.unit.name,
-            'unit_description': b.unit.description,
-            'quantity_in_units': b.quantity,
-            'quantity_minimum': quantity_minimum,
+            'unit_description': b.unit.description or b.unit.name,
+            'quantity': _format_qty(quantity),
+            'quantity_in_units': _format_qty(quantity * quantity_minimum),
+            'quantity_minimum': _format_qty(quantity_minimum),
             'price_unit': b.price_unit,
         })
 
@@ -4504,15 +4512,17 @@ def assign_to_warehouse(request):
     formatdate = my_date.strftime("%Y-%m-%d")
     t = loader.get_template('sales/assignment_detail_bill.html')
     c = ({
-        'detail_dict': detail_dict,
+        'detail_bill': detail_bill,
         'bill_obj': bill_obj,
         'formatdate': formatdate,
         'subsidiary_stores': subsidiary_store_set,
     })
-    return JsonResponse({
+    response = JsonResponse({
         'success': True,
         'form': t.render(c, request),
     }, status=HTTPStatus.OK)
+    response['Cache-Control'] = 'no-store'
+    return response
 
 
 @transaction.atomic
@@ -4576,46 +4586,39 @@ def save_detail_to_warehouse(request):
     try:
         for d in details:
             try:
-                product_id = int(d.get('Product'))
-                unit_id = int(d.get('UnitPurchase'))
-                purchase_detail_id = int(d.get('PurchaseDetail'))
+                bill_detail_id = int(d.get('PurchaseDetail'))
             except (TypeError, ValueError):
                 return JsonResponse({'error': 'Detalle con datos inválidos.'}, status=HTTPStatus.BAD_REQUEST)
 
             try:
-                product_obj = Product.objects.get(id=product_id)
-                unit_obj = Unit.objects.get(id=unit_id)
-                purchase_detail_obj = PurchaseDetail.objects.get(id=purchase_detail_id)
-            except (Product.DoesNotExist, Unit.DoesNotExist, PurchaseDetail.DoesNotExist):
-                return JsonResponse({'error': 'Producto, unidad o detalle de compra no encontrado.'}, status=HTTPStatus.BAD_REQUEST)
+                bill_detail_line = BillDetail.objects.select_related('product', 'unit').get(
+                    id=bill_detail_id, bill=bill_obj, status_quantity='C'
+                )
+            except BillDetail.DoesNotExist:
+                return JsonResponse({'error': 'El detalle de la factura no existe o ya fue ingresado.'}, status=HTTPStatus.BAD_REQUEST)
+
+            product_obj = bill_detail_line.product
+            unit_obj = bill_detail_line.unit
+            product_id = product_obj.id
+            price_purchase = bill_detail_line.price_unit or decimal.Decimal('0')
 
             detail_product_obj = ProductDetail.objects.filter(product=product_obj, unit=unit_obj).first() or ProductDetail.objects.filter(product=product_obj).order_by('quantity_minimum').first()
             unit_min_product = decimal.Decimal(detail_product_obj.quantity_minimum) if detail_product_obj and detail_product_obj.quantity_minimum else decimal.Decimal('1')
             if unit_min_product <= 0:
                 unit_min_product = decimal.Decimal('1')
 
-            try:
-                quantity_purchased_und = decimal.Decimal(str(d.get('QuantityPurchased', 0) or 0))
-                sum_quantity_entered_total_in_units = decimal.Decimal(str(d.get('SumQuantityEnteredTotalInUnits', 0) or 0))
-                sum_quantity_returned_total_in_units = decimal.Decimal(str(d.get('SumQuantityReturnedTotalInUnits', 0) or 0))
-                sum_quantity_sold_total_in_units = decimal.Decimal(str(d.get('SumQuantitySoldTotalInUnits', 0) or 0))
-            except Exception:
-                return JsonResponse({'error': f'Cantidades inválidas para el producto {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
-
-            for qn, qv in [('ingresada', sum_quantity_entered_total_in_units), ('devuelta', sum_quantity_returned_total_in_units), ('vendida', sum_quantity_sold_total_in_units)]:
-                if qv < 0:
-                    return JsonResponse({'error': f'La cantidad {qn} no puede ser negativa para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
-            if quantity_purchased_und <= 0:
+            quantity_purchased = decimal.Decimal(bill_detail_line.quantity or 0)
+            if quantity_purchased <= 0:
                 return JsonResponse({'error': f'Cantidad comprada inválida para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
-
-            total_accounted = sum_quantity_entered_total_in_units + sum_quantity_returned_total_in_units + sum_quantity_sold_total_in_units
-            if total_accounted != quantity_purchased_und:
-                return JsonResponse({'error': f'Las cantidades ingresadas/devueltas/vendidas deben sumar exactamente la cantidad comprada para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
+            quantity_purchased_und = quantity_purchased * unit_min_product
 
             batches = d.get('Batch') or []
             if not isinstance(batches, list) or len(batches) == 0:
                 return JsonResponse({'error': f'Debe registrar al menos un lote para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
 
+            sum_quantity_entered_total_in_units = decimal.Decimal('0')
+            sum_quantity_returned_total_in_units = decimal.Decimal('0')
+            sum_quantity_sold_total_in_units = decimal.Decimal('0')
             seen_batch_numbers = set()
             for b in batches:
                 bn = str(b.get('batchNumber') or '').strip()
@@ -4631,6 +4634,12 @@ def save_detail_to_warehouse(request):
                 if min(ep, eu, rp, ru, sp, su) < 0:
                     return JsonResponse({'error': f'Las cantidades de lote no pueden ser negativas para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
                 has_qty = (ep + eu + rp + ru + sp + su) > 0
+                entered_in_units = (ep * unit_min_product) + eu
+                returned_in_units = (rp * unit_min_product) + ru
+                sold_in_units = (sp * unit_min_product) + su
+                sum_quantity_entered_total_in_units += entered_in_units
+                sum_quantity_returned_total_in_units += returned_in_units
+                sum_quantity_sold_total_in_units += sold_in_units
                 if has_qty:
                     if not bn:
                         return JsonResponse({'error': f'Todo lote con cantidades debe tener número de lote en {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
@@ -4640,6 +4649,10 @@ def save_detail_to_warehouse(request):
                     seen_batch_numbers.add(bn_key)
                     if not str(b.get('batchExpiration') or '').strip():
                         return JsonResponse({'error': f'El lote "{bn}" de {product_obj.name} debe tener fecha de vencimiento.'}, status=HTTPStatus.BAD_REQUEST)
+
+            total_accounted = sum_quantity_entered_total_in_units + sum_quantity_returned_total_in_units + sum_quantity_sold_total_in_units
+            if abs(total_accounted - quantity_purchased_und) > decimal.Decimal('0.0001'):
+                return JsonResponse({'error': f'Las cantidades ingresadas, devueltas y vendidas deben sumar exactamente la cantidad comprada para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
 
             if unit_obj.name == 'UND':
                 quantity_purchased_display = f"{quantity_purchased_und:.0f} {unit_obj.description or unit_obj.name}"
@@ -4657,7 +4670,7 @@ def save_detail_to_warehouse(request):
             if sum_quantity_total_arrival_in_units > quantity_purchased_und:
                 return JsonResponse({'error': f'La cantidad llegada al almacén supera lo comprado para {product_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
 
-            if purchase_obj is not None:
+            if subsidiary_store_obj is not None:
                 bill_obj.store_destiny = subsidiary_store_obj
                 bill_obj.guide_number = guide_number
                 bill_obj.assign_date = assign_date
@@ -4724,7 +4737,7 @@ def save_detail_to_warehouse(request):
                         product_store=product_store_obj,
                         type_operation='02',
                         type_document='01',
-                        price_unit=purchase_detail_obj.price_unit,
+                        price_unit=price_purchase,
                         remaining_quantity=remaining_quantity_kardex + total_entered - sold_quantity_total_in_units,
                         remaining_price=remaining_price_kardex,
                         remaining_price_total=(remaining_quantity_kardex + total_entered - sold_quantity_total_in_units) * remaining_price_kardex
@@ -4751,7 +4764,7 @@ def save_detail_to_warehouse(request):
                             quantity=total_entered,
                             unit=unit_und_obj,
                             status_quantity='I',
-                            price_unit=purchase_detail_obj.price_unit / unit_min_product,
+                            price_unit=price_purchase / unit_min_product,
                         )
                         BillDetailBatch.objects.create(
                             batch_number=batch_number,
@@ -4764,7 +4777,7 @@ def save_detail_to_warehouse(request):
 
                     # Ventas
                     if sold_quantity_total_in_units > 0:
-                        total = round(float(sold_quantity_total_in_units * (purchase_detail_obj.price_unit / unit_min_product)), 2)
+                        total = round(float(sold_quantity_total_in_units * (price_purchase / unit_min_product)), 2)
                         client = Client.objects.filter(id=19).first()
                         bill_type = 'F' if bill_obj.serial and str(bill_obj.serial).startswith('F') else 'T'
                         client_obj = bill_obj.supplier.client if hasattr(bill_obj.supplier, 'client') else None
@@ -4785,7 +4798,7 @@ def save_detail_to_warehouse(request):
                             quantity=sold_quantity_total_in_units,
                             unit=unit_und_obj,
                             status_quantity='V',
-                            price_unit=purchase_detail_obj.price_unit / unit_min_product,
+                            price_unit=price_purchase / unit_min_product,
                         )
                         OrderDetail.objects.create(
                             order=order_obj,
@@ -4793,7 +4806,7 @@ def save_detail_to_warehouse(request):
                             quantity_sold=sold_quantity_total_in_units,
                             product=product_obj,
                             unit=unit_und_obj,
-                            price_unit=purchase_detail_obj.price_unit / unit_min_product,
+                            price_unit=price_purchase / unit_min_product,
                         )
                         Kardex.objects.create(
                             operation='S',
@@ -4801,7 +4814,7 @@ def save_detail_to_warehouse(request):
                             product_store=product_store_obj,
                             type_operation='01',
                             type_document='00',
-                            price_unit=purchase_detail_obj.price_unit,
+                            price_unit=price_purchase,
                             remaining_quantity=remaining_quantity_kardex + total_entered - sold_quantity_total_in_units,
                             remaining_price=remaining_price_kardex,
                             remaining_price_total=(remaining_quantity_kardex + total_entered - sold_quantity_total_in_units) * remaining_price_kardex
@@ -4837,9 +4850,8 @@ def save_detail_to_warehouse(request):
                             quantity=total_returned,
                             unit=unit_und_obj,
                             status_quantity='D',
-                            price_unit=purchase_detail_obj.price_unit / unit_min_product,
+                            price_unit=price_purchase / unit_min_product,
                         )
-                        price_purchase = purchase_detail_obj.price_unit
                         price_purchase_unit = price_purchase / unit_min_product
                         if unit_obj.name != 'UND' and returned_quantity_principal > 0:
                             returned_total_principal = returned_quantity_principal * price_purchase
