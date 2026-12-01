@@ -174,6 +174,7 @@ def new_guide(request, contract_detail=None):
                 'quantity': d.quantity,
                 'counter': counter,
                 'weight': d.product.weight,
+                'unit_id': d.unit_id,
                 'units': []
             }
             for pd in ProductDetail.objects.filter(product_id=d.product.id).all():
@@ -1672,6 +1673,11 @@ def get_guide_by_contract(request):
             if not contract_details.exists():
                 continue
             product_obj = Product.objects.get(id=product_id)
+            contract_item = ContractDetailItem.objects.filter(
+                contract_detail__in=contract_details,
+                product=product_obj
+            ).select_related('unit').last()
+            contract_unit_id = contract_item.unit_id if contract_item and contract_item.unit_id else data.get('unit_id')
             units = []
 
             for pd in ProductDetail.objects.filter(product_id=product_id):
@@ -1727,6 +1733,7 @@ def get_guide_by_contract(request):
                 'contract_number': contract_obj.contract_number,
                 'client_data': client_data,
                 'contract_data': contract_data,
+                'contract_unit_id': contract_unit_id,
                 'units': units
             }
 

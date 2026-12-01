@@ -312,11 +312,12 @@
                                         <td class="align-middle unit">
                                             <select class="form-control unit-product text-center" id="id_unit_product"
                                                     name="unit_product" required>
-                                                <option value="0">Seleccione</option>
+                                                <option value="0"{% if not c.unit_id %} selected{% endif %}>Seleccione</option>
                                                 {% for u in c.units %}
                                                     <option value="{{ u.unit_id }}"
                                                             qm="{{ u.quantity_minimum }}"
-                                                            unit="{{ u.unit_description }}">{{ u.unit_name }}
+                                                            unit="{{ u.unit_description }}"
+                                                            {% if u.unit_id == c.unit_id %}selected{% endif %}>{{ u.unit_name }}
                                                         ({{ u.quantity_minimum }}{{ u.unit_name }})
                                                     </option>
                                                 {% endfor %}
@@ -443,8 +444,14 @@
                     let item = dataObject[productID];
                     let options = '';
                     let optionsSubsidiary = '';
+                    let contractUnitId = item.contract_unit_id;
+                    let hasContractUnit = false;
                     for (let i = 0; i < item.units.length; i++) {
-                        options += '<option value="' + item.units[i].unit_id + '" qm="' + item.units[i].quantity_minimum + '" unit="'+ item.units[i].unit_name +'">' + item.units[i].unit_name + ' (' + item.units[i].quantity_minimum + item.units[i].unit_name + ')' + '</option>';
+                        let isContractUnit = String(item.units[i].unit_id) === String(contractUnitId);
+                        if (isContractUnit) {
+                            hasContractUnit = true;
+                        }
+                        options += '<option value="' + item.units[i].unit_id + '" qm="' + item.units[i].quantity_minimum + '" unit="'+ item.units[i].unit_name + '"' + (isContractUnit ? ' selected' : '') + '>' + item.units[i].unit_name + ' (' + item.units[i].quantity_minimum + item.units[i].unit_name + ')' + '</option>';
                     }
                     /*let subsidiaries = JSON.parse('{{ subsidiary_set|safe|escapejs }}');
                     let selectedSubsidiary = '{{ subsidiary_user|default:"0" }}';
@@ -461,7 +468,7 @@
                         '<td class="align-middle item-quantity">' + '<input type="text" class="form-control text-center quantity-product text-uppercase" placeholder="0" value="' + item.quantity + '">' + '</td>' +
                         '<td class="align-middle unit text-center">' +
                         '<select class="form-control unit-product text-center bg-warning" id="id_unit_product" name="unit_product" required>' +
-                        '<option disabled selected value="0">Seleccione</option>' +
+                        '<option disabled value="0"' + (hasContractUnit ? '' : ' selected') + '>Seleccione</option>' +
                         options +
                         '</td>' +
                         '<td class="align-middle quantity-minimum text-center">' +

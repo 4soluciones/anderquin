@@ -5324,9 +5324,12 @@ def get_sales_list(request, guide=None):
             quantity_minimum = decimal.Decimal(product_detail_get.quantity_minimum or 1)
             if quantity_minimum <= 0:
                 quantity_minimum = decimal.Decimal('1')
-            price_sale = (price_und * quantity_minimum).quantize(decimal.Decimal('0.001'), rounding=decimal.ROUND_HALF_UP)
             qty_und = (decimal.Decimal(gd.quantity) * quantity_minimum).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
-            sub_total = (price_sale * decimal.Decimal(gd.quantity)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+            display_unit_id = contract_item.unit_id or gd.unit_id
+            display_quantity = (qty_und / contract_qm).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+            price_sale = (price_und * contract_qm).quantize(decimal.Decimal('0.001'), rounding=decimal.ROUND_HALF_UP)
+            quantity_minimum = contract_qm
+            sub_total = (price_sale * display_quantity).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
 
             product_units = []
             for product_unit in ProductDetail.objects.filter(product=gd.product).select_related('unit').order_by('quantity_minimum'):
@@ -5354,10 +5357,10 @@ def get_sales_list(request, guide=None):
 
                 item_guide = {
                     'id': gd.id,
-                    'quantity': format(decimal.Decimal(total_quantity).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP), 'f'),
+                    'quantity': format(display_quantity, 'f'),
                     'product_id': gd.product.id,
                     'product_name': gd.product.name,
-                    'unit_id': gd.unit.id,
+                    'unit_id': display_unit_id,
                     'unit': gd.unit.name,
                     'product_units': product_units,
                     'price_sale': format(price_sale, 'f'),
@@ -5376,10 +5379,10 @@ def get_sales_list(request, guide=None):
                 # Fallback al comportamiento original si no hay lotes en GuideDetailBatch
                 item_guide = {
                     'id': gd.id,
-                    'quantity': format(decimal.Decimal(gd.quantity).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP), 'f'),
+                    'quantity': format(display_quantity, 'f'),
                     'product_id': gd.product.id,
                     'product_name': gd.product.name,
-                    'unit_id': gd.unit.id,
+                    'unit_id': display_unit_id,
                     'unit': gd.unit.name,
                     'product_units': product_units,
                     'price_sale': format(price_sale, 'f'),

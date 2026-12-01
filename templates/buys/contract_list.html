@@ -979,8 +979,12 @@
                         let quantityText = _div.find('span.badge').text().trim();
                         let quantity = parseFloat(quantityText.replace(/\s*UND\s*/i, '')) || 0;
                         let idContractDetail = parseInt(_div.attr('cd'));
+                        let unitId = parseInt(_div.attr('unit')) || null;
                         if (selectedDataGuide[productID]) {
                             selectedDataGuide[productID].quantity += quantity;
+                            if (!selectedDataGuide[productID].unit_id && unitId) {
+                                selectedDataGuide[productID].unit_id = unitId;
+                            }
                             // Evitar duplicados en contractDetailIDs
                             if (selectedDataGuide[productID].contractDetailIDs.indexOf(idContractDetail) === -1) {
                                 selectedDataGuide[productID].contractDetailIDs.push(idContractDetail);
@@ -988,7 +992,8 @@
                         } else {
                             selectedDataGuide[productID] = {
                                 quantity: quantity,
-                                contractDetailIDs: [idContractDetail]
+                                contractDetailIDs: [idContractDetail],
+                                unit_id: unitId
                             };
                         }
                     });

@@ -111,9 +111,9 @@
                                                                 </div>
                                                                 <div class="product-list">
                                                                     {% for e in d.contract_detail_item %}
-                                                                        <div class="mb-2 p-2 bg-light rounded border-left border-primary" cd="{{ d.id }}" cdi="{{ e.id }}" product="{{ e.product_id }}" style="border-left-width: 3px !important;">
+                                                                        <div class="mb-2 p-2 bg-light rounded border-left border-primary" cd="{{ d.id }}" cdi="{{ e.id }}" product="{{ e.product_id }}" unit="{{ e.unit_id }}" style="border-left-width: 3px !important;">
                                                                             <div class="d-flex align-items-center flex-wrap">
-                                                                                <span class="badge badge-primary mr-2 mb-1" style="font-size: 0.75rem;">{{ e.quantity|floatformat:0 }} UND</span>
+                                                                                <span class="badge badge-primary mr-2 mb-1" style="font-size: 0.75rem;">{{ e.quantity|floatformat:0 }} {{ e.unit_name }}</span>
                                                                                 <span class="text-dark font-weight-normal" style="font-size: 0.875rem;">{{ e.product_name }}</span>
                                                                             </div>
                                                                         </div>

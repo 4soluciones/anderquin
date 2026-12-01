@@ -1656,7 +1656,9 @@ def get_contract_data(contract_set):
                     'id': e.id,
                     'product_id': e.product.id,
                     'quantity': e.quantity,
-                    'product_name': e.product.name
+                    'product_name': e.product.name,
+                    'unit_id': e.unit_id,
+                    'unit_name': e.unit.name if e.unit else 'UND',
                 }
                 item_detail['contract_detail_item'].append(item)
 
