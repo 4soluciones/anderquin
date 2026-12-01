@@ -4731,29 +4731,34 @@ def save_detail_to_warehouse(request):
                         'order_id': None
                     }
 
-                    kardex_obj = Kardex.objects.create(
-                        operation='E',
-                        quantity=total_entered,
-                        product_store=product_store_obj,
-                        type_operation='02',
-                        type_document='01',
-                        price_unit=price_purchase,
-                        remaining_quantity=remaining_quantity_kardex + total_entered - sold_quantity_total_in_units,
-                        remaining_price=remaining_price_kardex,
-                        remaining_price_total=(remaining_quantity_kardex + total_entered - sold_quantity_total_in_units) * remaining_price_kardex
-                    )
+                    # Lo ingresado queda en stock. Lo vendido llega y sale de inmediato.
+                    # Lo devuelto no entra al almacén.
+                    arrival_quantity = total_entered + sold_quantity_total_in_units
+                    kardex_obj = None
+                    if arrival_quantity > 0:
+                        kardex_obj = Kardex.objects.create(
+                            operation='E',
+                            quantity=arrival_quantity,
+                            product_store=product_store_obj,
+                            type_operation='02',
+                            type_document='01',
+                            price_unit=price_purchase,
+                            remaining_quantity=remaining_quantity_kardex + arrival_quantity,
+                            remaining_price=remaining_price_kardex,
+                            remaining_price_total=(remaining_quantity_kardex + arrival_quantity) * remaining_price_kardex
+                        )
 
                     if existing_batch:
-                        existing_batch.remaining_quantity = (existing_batch.remaining_quantity or decimal.Decimal('0')) + total_entered - sold_quantity_total_in_units
+                        existing_batch.remaining_quantity = (existing_batch.remaining_quantity or decimal.Decimal('0')) + total_entered
                         existing_batch.save(update_fields=['remaining_quantity'])
                         batch_obj = existing_batch
-                    else:
+                    elif arrival_quantity > 0:
                         batch_obj = Batch.objects.create(
                             batch_number=batch_number,
                             expiration_date=expiration_date,
                             product_store=product_store_obj,
-                            quantity=total_entered,
-                            remaining_quantity=total_entered - sold_quantity_total_in_units,
+                            quantity=arrival_quantity,
+                            remaining_quantity=total_entered,
                             kardex=kardex_obj
                         )
 
@@ -4815,9 +4820,9 @@ def save_detail_to_warehouse(request):
                             type_operation='01',
                             type_document='00',
                             price_unit=price_purchase,
-                            remaining_quantity=remaining_quantity_kardex + total_entered - sold_quantity_total_in_units,
+                            remaining_quantity=remaining_quantity_kardex + total_entered,
                             remaining_price=remaining_price_kardex,
-                            remaining_price_total=(remaining_quantity_kardex + total_entered - sold_quantity_total_in_units) * remaining_price_kardex
+                            remaining_price_total=(remaining_quantity_kardex + total_entered) * remaining_price_kardex
                         )
                         BillDetailBatch.objects.create(
                             batch_number=batch_number,
@@ -4893,16 +4898,16 @@ def save_detail_to_warehouse(request):
                         )
 
                     product_summary['batches'].append(batch_summary)
-                    # actualizar remanentes para siguiente lote del mismo producto
-                    remaining_quantity_kardex = remaining_quantity_kardex + total_entered - sold_quantity_total_in_units
+                    # Lo que permanece en almacén es solo la cantidad ingresada.
+                    remaining_quantity_kardex = remaining_quantity_kardex + total_entered
 
                 if product_summary['batches']:
                     summary_data['products'].append(product_summary)
 
-            # Actualizar stock del producto
+            # El stock sube solo con lo ingresado. La venta inmediata ya salió y la devolución nunca entró.
             product_store_obj = ProductStore.objects.filter(product=product_obj, subsidiary_store=subsidiary_store_obj).last()
             if product_store_obj:
-                product_store_obj.stock = (product_store_obj.stock or decimal.Decimal('0')) + sum_quantity_entered_total_in_units - sum_quantity_sold_total_in_units
+                product_store_obj.stock = (product_store_obj.stock or decimal.Decimal('0')) + sum_quantity_entered_total_in_units
                 product_store_obj.save(update_fields=['stock'])
 
         # Vincular compras relacionadas
