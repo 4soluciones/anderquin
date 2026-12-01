@@ -4951,6 +4951,8 @@ def save_detail_to_warehouse(request):
     except Exception as e:
         import traceback
         traceback.print_exc()
+        # El except atrapa el error dentro de atomic; sin esto Django confirma lo ya grabado.
+        transaction.set_rollback(True)
         return JsonResponse({'error': 'Ocurrió un error al guardar el ingreso.', 'detalle': str(e)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
 
 def get_details_by_bill(request):
