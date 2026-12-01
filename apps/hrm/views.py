@@ -199,9 +199,14 @@ def get_subsidiary_by_user(user_obj):
     # cache_time = 7200
     # data = cache.get(cache_key)
     # if not data:
-    worker_obj = Worker.objects.get(user=user_obj)
-    establishment_obj = Establishment.objects.filter(worker=worker_obj).last()
-    subsidiary = Subsidiary.objects.filter(establishment=establishment_obj).first()
+    if user_obj is None:
+        return None
+    # Un usuario puede tener mas de un Worker registrado: se toma el establecimiento
+    # mas reciente que tenga una sede asignada para no fallar con MultipleObjectsReturned.
+    establishment_obj = Establishment.objects.filter(
+        worker__user=user_obj, subsidiary__isnull=False
+    ).select_related('subsidiary').order_by('-id').first()
+    subsidiary = establishment_obj.subsidiary if establishment_obj else None
     # cache.set(cache_key, subsidiary, cache_time)
     return subsidiary
 

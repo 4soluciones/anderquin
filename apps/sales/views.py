@@ -4506,7 +4506,7 @@ def assign_to_warehouse(request):
         'detail_dict': detail_dict,
         'bill_obj': bill_obj,
         'formatdate': formatdate,
-        'subsidiary_store_set': subsidiary_store_set,
+        'subsidiary_stores': subsidiary_store_set,
     })
     return JsonResponse({
         'success': True,
