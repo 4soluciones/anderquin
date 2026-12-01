@@ -4727,7 +4727,8 @@ def save_detail_to_warehouse(request):
                         'entered_quantity': float(total_entered),
                         'returned_quantity': float(total_returned),
                         'sold_quantity': float(sold_quantity_total_in_units),
-                        'expiration_date': expiration_date,
+                        'batch_expiration': expiration_date,
+                        'credit_note_id': None,
                         'order_id': None
                     }
 
@@ -4882,8 +4883,11 @@ def save_detail_to_warehouse(request):
                                 code=product_obj.code or '',
                                 description=product_obj.name
                             )
+                        batch_summary['credit_note_id'] = credit_note_obj.id
                         summary_data['credit_notes'].append({
                             'id': credit_note_obj.id,
+                            'serial': getattr(credit_note_obj, 'credit_note_serial', '') or '-',
+                            'number': getattr(credit_note_obj, 'credit_note_number', '') or '-',
                             'product': product_obj.name,
                             'quantity': float(total_returned),
                             'unit': unit_und_obj.name
@@ -4910,24 +4914,17 @@ def save_detail_to_warehouse(request):
                 product_store_obj.stock = (product_store_obj.stock or decimal.Decimal('0')) + sum_quantity_entered_total_in_units
                 product_store_obj.save(update_fields=['stock'])
 
-        # Vincular compras relacionadas
-        purchase_detail_set = PurchaseDetail.objects.filter(purchase__billpurchase__bill=bill_obj)
-        if purchase_detail_set.exists():
-            for p in purchase_detail_set:
-                purchase = p.purchase
+        # La compra queda en almacén y sus líneas facturadas pasan a ingresadas.
+        purchase_detail_set = PurchaseDetail.objects.filter(purchase__billpurchase__bill=bill_obj).select_related('purchase')
+        purchases_marked = set()
+        for p in purchase_detail_set:
+            purchase = p.purchase
+            if purchase and purchase.id not in purchases_marked:
                 purchase.status = 'A'
                 purchase.save(update_fields=['status'])
-                purchase_detail = PurchaseDetail.objects.filter(purchase=purchase)
-                for pd in purchase_detail:
-                    pd.status = 'A'
-                    pd.save(update_fields=['status'])
-                try:
-                    bill_purchase_obj = BillPurchase.objects.get(purchase_detail=p, bill=bill_obj)
-                    if bill_purchase_obj.quantity_invoice >= bill_purchase_obj.quantity_purchased:
-                        p.status = 'A'
-                        p.save(update_fields=['status'])
-                except BillPurchase.DoesNotExist:
-                    pass
+                purchases_marked.add(purchase.id)
+            p.status_quantity = 'I'
+            p.save(update_fields=['status_quantity'])
 
         bill_obj.status = 'E'
         bill_obj.store_destiny = subsidiary_store_obj
@@ -4936,9 +4933,10 @@ def save_detail_to_warehouse(request):
         bill_obj.save(update_fields=['status', 'store_destiny', 'assign_date', 'guide_number'])
 
         from django.template.loader import render_to_string
-        summary_html = render_to_string('sales/bill_warehouse_summary.html', {
+        summary_html = render_to_string('sales/assignment_summary.html', {
             'bill_obj': bill_obj,
             'summary_data': summary_data,
+            'subsidiary_name': subsidiary_store_obj.subsidiary.name if subsidiary_store_obj.subsidiary_id else '',
             'store_name': subsidiary_store_obj.name,
             'guide_number': guide_number,
             'assign_date': assign_date
