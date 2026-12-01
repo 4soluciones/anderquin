@@ -4484,9 +4484,10 @@ def assign_to_warehouse(request):
 
     detail_dict = []
     for b in bill_detail_set:
-        product_obj_detail = b.product.productdetail_set.filter(unit=b.unit).first() or b.product.productdetail_set.last()
-        if product_obj_detail is None:
-            return JsonResponse({'error': 'Producto sin presentación.', 'detalle': f'El producto "{b.product.name}" no tiene presentación/unidad configurada.'}, status=HTTPStatus.BAD_REQUEST)
+        product_obj_detail = b.product.productdetail_set.filter(unit=b.unit).first() or b.product.productdetail_set.order_by('quantity_minimum').first()
+        quantity_minimum = decimal.Decimal(product_obj_detail.quantity_minimum) if product_obj_detail and product_obj_detail.quantity_minimum else decimal.Decimal('1')
+        if quantity_minimum <= 0:
+            quantity_minimum = decimal.Decimal('1')
         detail_dict.append({
             'id': b.id,
             'product_id': b.product.id,
@@ -4495,7 +4496,7 @@ def assign_to_warehouse(request):
             'unit_name': b.unit.name,
             'unit_description': b.unit.description,
             'quantity_in_units': b.quantity,
-            'quantity_minimum': product_obj_detail.quantity_minimum,
+            'quantity_minimum': quantity_minimum,
             'price_unit': b.price_unit,
         })
 
@@ -4588,12 +4589,10 @@ def save_detail_to_warehouse(request):
             except (Product.DoesNotExist, Unit.DoesNotExist, PurchaseDetail.DoesNotExist):
                 return JsonResponse({'error': 'Producto, unidad o detalle de compra no encontrado.'}, status=HTTPStatus.BAD_REQUEST)
 
-            detail_product_obj = ProductDetail.objects.filter(product=product_obj, unit=unit_obj).first()
-            if detail_product_obj is None:
-                return JsonResponse({'error': f'El producto {product_obj.name} no tiene presentación {unit_obj.name}.'}, status=HTTPStatus.BAD_REQUEST)
-            unit_min_product = decimal.Decimal(detail_product_obj.quantity_minimum or 0)
+            detail_product_obj = ProductDetail.objects.filter(product=product_obj, unit=unit_obj).first() or ProductDetail.objects.filter(product=product_obj).order_by('quantity_minimum').first()
+            unit_min_product = decimal.Decimal(detail_product_obj.quantity_minimum) if detail_product_obj and detail_product_obj.quantity_minimum else decimal.Decimal('1')
             if unit_min_product <= 0:
-                return JsonResponse({'error': f'La presentación {unit_obj.name} del producto {product_obj.name} tiene cantidad mínima inválida.'}, status=HTTPStatus.BAD_REQUEST)
+                unit_min_product = decimal.Decimal('1')
 
             try:
                 quantity_purchased_und = decimal.Decimal(str(d.get('QuantityPurchased', 0) or 0))
