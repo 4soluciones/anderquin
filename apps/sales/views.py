@@ -5310,16 +5310,31 @@ def get_sales_list(request, guide=None):
         subsidiary_store_obj = SubsidiaryStore.objects.get(subsidiary=subsidiary_obj, category='V')
         for gd in guide_detail_set:
             product_store_get = ProductStore.objects.get(product=gd.product, subsidiary_store=subsidiary_store_obj)
-            price_sale = gd.guide.contract_detail.contractdetailitem_set.last().price_unit
+            contract_item = gd.guide.contract_detail.contractdetailitem_set.filter(product=gd.product).last()
+            if contract_item is None:
+                contract_item = gd.guide.contract_detail.contractdetailitem_set.last()
+            contract_price = decimal.Decimal(contract_item.price_unit or 0)
+            contract_unit_detail = ProductDetail.objects.filter(product=gd.product, unit=contract_item.unit).first()
+            contract_qm = decimal.Decimal(contract_unit_detail.quantity_minimum) if contract_unit_detail and contract_unit_detail.quantity_minimum else decimal.Decimal('1')
+            if contract_qm <= 0:
+                contract_qm = decimal.Decimal('1')
+            price_und = contract_price / contract_qm
+
             product_detail_get = ProductDetail.objects.get(product=gd.product, unit=gd.unit)
-            # price_purchase = product_detail_get.price_purchase
-            # price_sale = product_detail_get.price_sale
+            quantity_minimum = decimal.Decimal(product_detail_get.quantity_minimum or 1)
+            if quantity_minimum <= 0:
+                quantity_minimum = decimal.Decimal('1')
+            price_sale = (price_und * quantity_minimum).quantize(decimal.Decimal('0.001'), rounding=decimal.ROUND_HALF_UP)
+            qty_und = (decimal.Decimal(gd.quantity) * quantity_minimum).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
+            sub_total = (price_sale * decimal.Decimal(gd.quantity)).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP)
 
-            quantity_minimum = product_detail_get.quantity_minimum
-            sub_total = round(price_sale * gd.quantity, 2)
-
-            # Obtener todas las unidades disponibles para este producto
-            product_units = Unit.objects.filter(productdetail__product=gd.product)
+            product_units = []
+            for product_unit in ProductDetail.objects.filter(product=gd.product).select_related('unit').order_by('quantity_minimum'):
+                product_units.append({
+                    'id': product_unit.unit_id,
+                    'name': product_unit.unit.name,
+                    'qm': format(decimal.Decimal(product_unit.quantity_minimum or 0), 'f'),
+                })
 
             # Obtener todos los lotes asociados a este detalle de guía desde GuideDetailBatch
             batch_details = gd.batch_details.all()  # related_name='batch_details'
@@ -5328,7 +5343,6 @@ def get_sales_list(request, guide=None):
             if batch_details.exists():
                 # La cantidad total es la de la guía, no la suma de los lotes
                 total_quantity = gd.quantity
-                total_subtotal = price_sale * gd.quantity
 
                 # Crear lista de números de lote separados por comas
                 batch_numbers = [batch_detail.batch.batch_number for batch_detail in batch_details]
@@ -5340,37 +5354,39 @@ def get_sales_list(request, guide=None):
 
                 item_guide = {
                     'id': gd.id,
-                    'quantity': str(round(total_quantity, 2)),
+                    'quantity': format(decimal.Decimal(total_quantity).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP), 'f'),
                     'product_id': gd.product.id,
                     'product_name': gd.product.name,
                     'unit_id': gd.unit.id,
                     'unit': gd.unit.name,
-                    'product_units': [(unit.id, unit.name) for unit in product_units],
-                    # 'price_purchase': price_purchase,
-                    'price_sale': str(round(price_sale, 2)),
-                    'subtotal': str(round(total_subtotal, 2)),
-                    'quantity_minimum': str(quantity_minimum),
+                    'product_units': product_units,
+                    'price_sale': format(price_sale, 'f'),
+                    'price_und': format(price_und.quantize(decimal.Decimal('0.000001'), rounding=decimal.ROUND_HALF_UP), 'f'),
+                    'qty_und': format(qty_und, 'f'),
+                    'subtotal': format(sub_total, 'f'),
+                    'quantity_minimum': format(quantity_minimum, 'f'),
                     'store_product': product_store_get.id,
                     'stock': product_store_get.stock,
                     'batch_id': batch_ids_str,
                     'batch_number': batch_numbers_str
                 }
-                total += total_subtotal
+                total += sub_total
                 guide_detail_dict.append(item_guide)
             else:
                 # Fallback al comportamiento original si no hay lotes en GuideDetailBatch
                 item_guide = {
                     'id': gd.id,
-                    'quantity': str(round(gd.quantity, 2)),
+                    'quantity': format(decimal.Decimal(gd.quantity).quantize(decimal.Decimal('0.01'), rounding=decimal.ROUND_HALF_UP), 'f'),
                     'product_id': gd.product.id,
                     'product_name': gd.product.name,
                     'unit_id': gd.unit.id,
                     'unit': gd.unit.name,
-                    'product_units': [(unit.id, unit.name) for unit in product_units],
-                    # 'price_purchase': price_purchase,
-                    'price_sale': str(round(price_sale, 2)),
-                    'subtotal': str(sub_total),
-                    'quantity_minimum': str(quantity_minimum),
+                    'product_units': product_units,
+                    'price_sale': format(price_sale, 'f'),
+                    'price_und': format(price_und.quantize(decimal.Decimal('0.000001'), rounding=decimal.ROUND_HALF_UP), 'f'),
+                    'qty_und': format(qty_und, 'f'),
+                    'subtotal': format(sub_total, 'f'),
+                    'quantity_minimum': format(quantity_minimum, 'f'),
                     'store_product': product_store_get.id,
                     'stock': product_store_get.stock,
                     'batch_id': gd.batch.id if gd.batch else '',

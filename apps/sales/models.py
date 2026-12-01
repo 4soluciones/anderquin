@@ -508,7 +508,7 @@ class OrderDetail(models.Model):
     order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True)
     product = models.ForeignKey('Product', on_delete=models.CASCADE)
     quantity_sold = models.DecimalField('Cantidad vendida', max_digits=10, decimal_places=2, default=0)
-    price_unit = models.DecimalField('Precio unitario', max_digits=10, decimal_places=2, default=0)
+    price_unit = models.DecimalField('Precio unitario', max_digits=14, decimal_places=6, default=0)
     unit = models.ForeignKey('Unit', on_delete=models.CASCADE)
     commentary = models.CharField(max_length=200, null=True, blank=True)
     status = models.CharField('Estado', max_length=1, choices=STATUS_CHOICES, default='V')

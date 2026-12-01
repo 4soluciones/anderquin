@@ -632,9 +632,44 @@
 
             let price_unit = val / quantity
             {#console.log('price_unit', price_unit)#}
-            row.find('td.item-price input.input-price').val((price_unit).toFixed(2))
+            let priceDecimals = row.attr('from-contract') === '1' ? 3 : 2;
+            row.find('td.item-price input.input-price').val((price_unit).toFixed(priceDecimals))
             calculateTotal();
 
+        });
+
+        function formatSaleQuantity(value) {
+            let quantity = Math.round(Number(value) * 100) / 100;
+            if (!isFinite(quantity)) {
+                return '';
+            }
+            return quantity.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+        }
+
+        function applyContractUnitPrice(row) {
+            let select = row.find('select.select-unit');
+            let quantityMinimum = Number(select.find('option:selected').attr('data-qm'));
+            if (!(quantityMinimum > 0)) {
+                quantityMinimum = 1;
+            }
+            let priceUnd = Number(row.attr('price-und'));
+            let quantityUnd = Number(row.attr('qty-und'));
+            let price = priceUnd * quantityMinimum;
+            let quantity = quantityUnd / quantityMinimum;
+            row.find('td.item-price input.input-price').val(price.toFixed(3));
+            row.find('td.item-quantity input.input-quantity').val(formatSaleQuantity(quantity));
+            row.find('td.item-total input.input-total-detail').val((quantity * price).toFixed(2));
+            row.find('td.item-unit').attr('pu', select.val()).attr('unit_min', quantityMinimum);
+            calculateTotal();
+        }
+
+        $(document).on('change', '#sales-details select.select-unit', function () {
+            let row = $(this).closest('tr');
+            if (row.attr('from-contract') === '1') {
+                applyContractUnitPrice(row);
+            } else {
+                row.find('td.item-unit').attr('pu', $(this).val());
+            }
         });
 
         $(document).on('change', '#document_type_client', async function () {
@@ -1018,14 +1053,15 @@
                     toastr.warning('Ingrese un valor valido para el precio');
                     return false
                 }
+                let priceDecimals = $(this).attr('from-contract') === '1' ? 3 : 2;
                 let detailObj = {
                     guide_detail: $(this).attr('guide_detail_id'),
                     detail: $(this).attr('detail_id'),
                     product: $(this).attr('product'),
                     commentary: $(this).find("td.item-product input.input-product-name").val(),
-                    unit: $(this).find("td.item-unit").attr('pu'),
+                    unit: $(this).find("td.item-unit select.select-unit").val() || $(this).find("td.item-unit").attr('pu'),
                     quantity: parseFloat($(this).find("td.item-quantity input.input-quantity").val()).toFixed(2),
-                    price: parseFloat($(this).find("td.item-price input.input-price").val()).toFixed(2),
+                    price: parseFloat($(this).find("td.item-price input.input-price").val()).toFixed(priceDecimals),
                     detailTotal: parseFloat($(this).find("td.item-total input.input-total-detail").val()).toFixed(2),
                     store: $(this).attr("store_p"),
                     batch: $(this).attr("batch"),

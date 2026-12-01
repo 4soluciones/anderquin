@@ -21,7 +21,8 @@
                 {% if guide_detail_dict %}
                     {% for gd in guide_detail_dict %}
                         <tr guide_detail_id="{{ gd.id }}" product="{{ gd.product_id }}" store_p="{{ gd.store_product }}" pu="{{ gd.unit_id }}"
-                            i="1" batch="{{ gd.batch_id }}"
+                            i="1" batch="{{ gd.batch_id }}" from-contract="1"
+                            price-und="{{ gd.price_und }}" qty-und="{{ gd.qty_und }}"
                             class="text-uppercase small text-center" style="font-size: 14px;">
                             <td class="align-middle">{{ forloop.counter }}</td>
                             <td class="align-middle text-left item-product">
@@ -39,10 +40,10 @@
                                 <select class="form-control form-control-sm select-unit" 
                                         data-product="{{ gd.product_id }}" 
                                         data-original-unit="{{ gd.unit_id }}">
-                                    {% for unit_id, unit_name in gd.product_units %}
-                                        <option value="{{ unit_id }}" 
-                                                {% if unit_id == gd.unit_id %}selected{% endif %}>
-                                            {{ unit_name }}
+                                    {% for unit in gd.product_units %}
+                                        <option value="{{ unit.id }}" data-qm="{{ unit.qm }}"
+                                                {% if unit.id == gd.unit_id %}selected{% endif %}>
+                                            {{ unit.name }}
                                         </option>
                                     {% endfor %}
                                 </select>

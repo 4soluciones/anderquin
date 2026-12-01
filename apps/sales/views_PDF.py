@@ -755,7 +755,7 @@ def print_order_bill(request, pk=None):
         detail_rows.append(
             (str(count), str(decimal.Decimal(round(detail.quantity_sold, 2))), str(detail.unit.description),
              _product,
-             str(detail.price_unit), str(round(detail.quantity_sold * detail.price_unit, 2))))
+             str(decimal.Decimal(detail.price_unit).quantize(decimal.Decimal('0.001'), rounding=decimal.ROUND_HALF_UP)), str(round(detail.quantity_sold * detail.price_unit, 2))))
         _total = _total + detail.quantity_sold * detail.price_unit
     detail_body = Table(detail_rows,
                         colWidths=[_bts * 5 / 100, _bts * 12 / 100, _bts * 11 / 100, _bts * 43 / 100, _bts * 13 / 100, _bts * 16 / 100])
