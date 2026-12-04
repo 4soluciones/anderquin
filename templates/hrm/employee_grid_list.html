@@ -11,6 +11,7 @@
                 <th class="th-sm th-usuario">Usuario</th>
                 <th class="th-sm">Ocupación</th>
                 <th class="th-sm">Tipo trab.</th>
+                <th class="th-sm">Tipo empleado</th>
                 <th class="th-sm text-nowrap" style="width: 10rem;">Acciones</th>
             </tr>
         </thead>
@@ -65,6 +66,17 @@
                         {% endif %}
                     {% empty %}-{% endfor %}
                 </td>
+                <td class="small">
+                    {% for w in employee.worker_set.all %}
+                        {% if forloop.first %}
+                            {% if w.employee_category %}
+                                <span class="badge px-2 py-1" style="background:#e3f2fd;color:#0d47a1;border-radius:8px;">{{ w.employee_category.name }}</span>
+                            {% else %}
+                                -
+                            {% endif %}
+                        {% endif %}
+                    {% empty %}-{% endfor %}
+                </td>
                 <td>
                     <div class="btn-group dropleft">
                         <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle py-1 px-2" data-toggle="dropdown" data-boundary="viewport" aria-haspopup="true" aria-expanded="false" style="border-radius: 8px;">
@@ -74,24 +86,6 @@
                             <a class="dropdown-item py-2" href="#" onclick="showModalEdition('{% url 'hrm:json_employee_edit' employee.id %}'); return false;">
                                 <i class="fas fa-edit text-info mr-2"></i> Editar
                             </a>
-                            {% for w in employee.worker_set.all %}
-                                {% if forloop.first %}
-                                    <a class="dropdown-item py-2 worker-change-designation" href="#" pk="{{ w.id }}">
-                                        <i class="fas fa-sync-alt text-primary mr-2"></i> Modificar datos del trabajador
-                                    </a>
-                                    <a class="dropdown-item py-2 worker-change-establishment" href="#" pk="{{ w.id }}">
-                                        <i class="fas fa-building text-primary mr-2"></i> Modificar sede
-                                    </a>
-                                    <a class="dropdown-item py-2 worker-change-user" href="#" pk="{{ w.id }}">
-                                        <i class="fas fa-user-cog text-primary mr-2"></i> Modificar usuario
-                                    </a>
-                                {% endif %}
-                            {% endfor %}
-                            {% if not employee.worker_set.all %}
-                                <a class="dropdown-item py-2 worker-designation" href="#" pk="{{ employee.id }}">
-                                    <i class="fas fa-user-tag text-primary mr-2"></i> Crear Datos del trabajador
-                                </a>
-                            {% endif %}
                         </div>
                     </div>
                 </td>

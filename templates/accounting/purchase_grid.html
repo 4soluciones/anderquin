@@ -8,6 +8,18 @@
     </div>
 </div>
 
+<div class="d-flex flex-wrap align-items-center justify-content-between mb-2 px-1" id="grouped-pay-bar">
+    <label class="mb-0 small font-weight-bold" style="color: #0d47a1;">
+        <input type="checkbox" id="check-all-pending" class="mr-1"> Seleccionar pendientes
+    </label>
+    <div class="d-flex align-items-center">
+        <span class="small mr-2" style="color: #0d47a1;">Selección: <strong id="selected-pay-total">S/ 0.00</strong></span>
+        <button type="button" id="btn-grouped-pay" class="btn btn-primary btn-sm shadow-sm" disabled style="border-radius: 10px;">
+            <i class="fas fa-layer-group"></i> Cancelar selección con un depósito
+        </button>
+    </div>
+</div>
+
 <table class="table table-sm table-bordered table-hover roboto-condensed-regular m-0" id="table-dictionary" style="border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
     <thead>
     <tr class="text-white small text-uppercase" style="background: linear-gradient(180deg, #1565c0 0%, #0d47a1 100%);">
@@ -26,113 +38,7 @@
     </tr>
     </thead>
     <tbody>
-    {% for p in dictionary %}
-        <tr pk="{{ p.id }}" class="text-center bill"
-            {% if p.missing_payment == 0 %}style="background-color: #e8f5e8" {% else %}style="background-color: #fff3cd"{% endif %}>
-            <td class="align-middle text-center font-weight-bold">
-                {% if p.missing_payment == 0 %}
-                    <span class="badge badge-success">{{ p.serial }}-{{ p.correlative }}</span>
-                {% else %}
-                    <span class="badge badge-warning">{{ p.serial }}-{{ p.correlative }}</span>
-                {% endif %}
-            </td>
-            <td class="align-middle text-center">{{ p.order_number|default_if_none:'-' }}</td>
-            <td class="align-middle text-center">{{ p.register_date|date:"d/m/Y" }}</td>
-            <td class="align-middle text-center">{{ p.expiration_date|date:"d/m/Y" }}</td>
-            <td class="align-middle text-center font-weight-bold">
-                {% if p.days_difference > 0 %}
-                    <span class="badge badge-danger">{{ p.days_difference }} días</span>
-                {% elif p.days_difference < 0 %}
-                    <span class="badge badge-success">{{ p.days_difference|mod_number }} días</span>
-                {% elif p.days_difference == 0 %}
-                    <span class="badge badge-secondary">-</span>
-                {% endif %}
-            </td>
-            <td class="align-middle text-right">
-                <div class="input-icon">
-                    <input type="text" readonly
-                           style="background-color: #e3f2fd; color: #1565c0; border: 1px solid #bbdefb" 
-                           class="form-control form-control-sm font-weight-bold text-right total"
-                           value="{{ p.bill_total|thousands_separator }}">
-                    <i class="change-money font-weight-bold">S/</i>
-                </div>
-            </td>
-            <td class="align-middle text-right">
-                <div class="input-icon">
-                    {% if p.missing_payment > 0 %}
-                        <input type="text" readonly
-                               style="background-color: #fff3cd; color: #856404; border: 1px solid #ffeaa7" 
-                               class="form-control form-control-sm font-weight-bold text-right total"
-                               value="{{ p.missing_payment|thousands_separator }}">
-                    {% else %}
-                        <input type="text" readonly
-                               style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb" 
-                               class="form-control form-control-sm font-weight-bold text-right total"
-                               value="0.00">
-                    {% endif %}
-                    <i class="change-money font-weight-bold">S/</i>
-                </div>
-            </td>
-            <td class="align-middle text-center p-0" colspan="4">
-                {% if p.has_payment == False %}
-                    <span class="badge badge-secondary">SIN PAGOS REGISTRADOS</span>
-                {% else %}
-                    <table class="table table-bordered table-sm mb-0 items-pay">
-                        <tbody>
-                        {% for l in p.loan_payment_set %}
-                            <tr class="p-0 m-0 text-center" style="background-color: #f8f9fa;">
-                                <td class="align-middle text-center p-0 m-0 item-pay" style="width: 18.8%;">
-                                    <div class="input-icon">
-                                        <input type="text" readonly
-                                               style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb" 
-                                               class="form-control form-control-sm font-weight-bold text-right"
-                                               value="{{ l.pay|thousands_separator }}">
-                                        <i class="change-money font-weight-bold">S/</i>
-                                    </div>
-                                </td>
-                                <td class="align-middle text-center p-0 m-0" style="width: 18.8%;">{{ l.date|date:"d/m/y" }}</td>
-                                <td class="align-middle text-center p-0 m-0" style="width: 18.8%;">
-                                    <div class="row">
-                                        <div class="col-8 text-right">{{ l.operation_code }}</div>
-                                        {% if l.payment_method != 'C' %}
-                                            <div class="col-4">
-                                                <button type="button" class="btn btn-sm btn-info btn-show-file"
-                                                        data-toggle="modal"
-                                                        data-target="#fileModal"
-                                                        onclick="loadFile('{{ l.file.url }}', '{{ l.id }}')">
-                                                    <i class="fas fa-file"></i>
-                                                </button>
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                                <td class="align-middle text-center" style="font-size: 0.8em">
-                                    {{ l.observation|upper|default_if_none:'-' }}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                {% endif %}
-            </td>
-            <td class="align-middle text-center button-pay p-1">
-                {% if p.missing_payment != 0 %}
-                    <button type="button"
-                            class="btn btn-warning btn-show-payments btn-sm shadow-sm"
-                            data-toggle="modal"
-                            data-target="#modal-payment-purchase"
-                            pk="{{ p.id }}"
-                            style="border-radius: 10px;">
-                        <i class="fas fa-credit-card"></i> Pagar
-                    </button>
-                {% else %}
-                    <span class="badge badge-success px-2 py-1" style="border-radius: 8px;">
-                        <i class="fas fa-check-circle"></i> Pagada
-                    </span>
-                {% endif %}
-            </td>
-        </tr>
-    {% endfor %}
+    {% include 'accounting/_purchase_bill_rows.html' %}
     </tbody>
 </table>
 
@@ -284,6 +190,16 @@
     .btn-show-payments:hover {
         transform: translateY(-1px);
         box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.15);
+    }
+
+    .deposit-group-row td.deposit-group-ref {
+        box-shadow: inset 4px 0 0 #1565c0;
+    }
+
+    .deposit-pay-cell {
+        background: #e3f2fd !important;
+        border-left: 1px solid #bbdefb;
+        border-right: 1px solid #bbdefb;
     }
 </style>
 <script type="text/javascript">

@@ -1,0 +1,138 @@
+{% extends 'home.html' %}
+
+{% block title %}Cuadre de viático{% endblock title %}
+
+{% block body %}
+<div class="container-fluid py-2 vt-page">
+    <div class="mb-3">
+        <a href="{% url 'accounting:travel_advance_list' %}" class="btn btn-outline-primary btn-sales-rounded">
+            <i class="fas fa-arrow-left mr-1"></i> Volver al reporte
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-lg overflow-hidden mb-4" style="border-radius: 15px;">
+        <div class="card-body" style="background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%); color: #fff;">
+            <div class="d-flex flex-wrap justify-content-between align-items-start">
+                <div>
+                    <div class="small text-uppercase" style="opacity:.85;">Viático {{ advance.pk }}</div>
+                    <h4 class="mb-1">{{ driver_name }}</h4>
+                    <div>{{ advance.destination }}{% if advance.concept %} · {{ advance.concept|upper }}{% endif %}</div>
+                    <div class="small mt-1">Entregado el {{ advance.assignment_date|date:"d/m/Y" }} desde {{ advance.cash.name }}</div>
+                </div>
+                <span class="vt-badge vt-{{ advance.status }} mt-2">{{ advance.get_status_display }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-7 mb-4">
+            <div class="card border-0 shadow-lg h-100" style="border-radius: 15px;">
+                <div class="card-body">
+                    <h5 class="mb-3" style="color:#0d47a1;">Gastos declarados</h5>
+                    {% for expense in advance.expense_rows %}
+                    <div class="vt-expense">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>{{ expense.expense_type.name }}</strong>
+                                <div style="text-transform: uppercase;">{{ expense.concept|upper }}</div>
+                                <small class="text-muted">{{ expense.expense_date|date:"d/m/Y" }}</small>
+                                {% if expense.review_note %}<div class="small mt-1" style="color:#e65100;">{{ expense.review_note }}</div>{% endif %}
+                            </div>
+                            <div class="text-right">
+                                <div class="font-weight-bold" style="color:#0d47a1;">S/ {{ expense.amount|floatformat:2 }}</div>
+                                <span class="vt-badge vt-e-{{ expense.status }}">{{ expense.get_status_display }}</span>
+                            </div>
+                        </div>
+                        {% if advance.status == 'R' and expense.status == 'P' %}
+                        <form method="post" action="{% url 'accounting:travel_expense_review' advance.pk %}" class="form-row align-items-center mt-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="expense_id" value="{{ expense.pk }}">
+                            <div class="col-12 col-md">
+                                <input type="text" name="review_note" class="form-control" maxlength="200" placeholder="Nota, obligatoria si observa">
+                            </div>
+                            <div class="col-6 col-md-auto mt-2 mt-md-0">
+                                <button class="btn btn-success btn-block btn-sales-rounded" name="decision" value="V">Validar</button>
+                            </div>
+                            <div class="col-6 col-md-auto mt-2 mt-md-0">
+                                <button class="btn btn-outline-danger btn-block btn-sales-rounded" name="decision" value="O">Observar</button>
+                            </div>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% empty %}
+                    <p class="text-muted mb-0">El conductor todavía no registra gastos.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5 mb-4">
+            <div class="card border-0 shadow-lg" style="border-radius: 15px;">
+                <div class="card-body">
+                    <h5 class="mb-3" style="color:#0d47a1;">Cuadre</h5>
+                    <div class="vt-line"><span>Anticipo</span><strong>S/ {{ advance.amount|floatformat:2 }}</strong></div>
+                    <div class="vt-line"><span>Gastos validados</span><strong>S/ {{ advance.validated_total|floatformat:2 }}</strong></div>
+                    <div class="vt-line vt-line-total">
+                        <span>{% if advance.difference > 0 %}Devolución a caja{% elif advance.difference < 0 %}Reembolso al conductor{% else %}Diferencia{% endif %}</span>
+                        <strong>S/ {{ advance.difference|floatformat:2 }}</strong>
+                    </div>
+                    <p class="small text-muted">
+                        El anticipo ya salió de caja el {{ advance.assignment_date|date:"d/m/Y" }}.
+                        El cuadre se registra en la fecha que elija, en {{ advance.cash.name }}.
+                    </p>
+
+                    {% if advance.status == 'C' %}
+                        <div class="alert alert-success mb-0">
+                            Cuadrado el {{ advance.settlement_date|date:"d/m/Y" }}
+                            {% if advance.validated_by %}por {{ advance.validated_by.username }}{% endif %}.
+                            {% if advance.observation %}<div>{{ advance.observation }}</div>{% endif %}
+                        </div>
+                    {% elif advance.status == 'R' %}
+                        <form method="post" action="{% url 'accounting:travel_advance_settle' advance.pk %}">
+                            {% csrf_token %}
+                            <div class="form-group">
+                                <label class="font-weight-bold small" style="color:#1565c0;">Fecha en que entra a caja</label>
+                                <input type="date" class="form-control" name="settlement_date" value="{{ today }}" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="font-weight-bold small" style="color:#1565c0;">Observación</label>
+                                <textarea class="form-control" name="observation" rows="2" maxlength="500"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block btn-sales-rounded mb-2" {% if advance.pending_count or advance.observed_count %}disabled{% endif %}>
+                                Registrar cuadre en caja
+                            </button>
+                            {% if advance.pending_count or advance.observed_count %}
+                            <p class="small text-danger">Quedan {{ advance.pending_count }} pendientes y {{ advance.observed_count }} observados.</p>
+                            {% endif %}
+                        </form>
+                        <form method="post" action="{% url 'accounting:travel_advance_return' advance.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-primary btn-block btn-sales-rounded">Devolver al conductor</button>
+                        </form>
+                    {% elif advance.status == 'A' %}
+                        <div class="alert alert-info">El conductor sigue registrando gastos.</div>
+                        <form method="post" action="{% url 'accounting:travel_advance_cancel' advance.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger btn-block btn-sales-rounded" {% if advance.expense_rows %}disabled{% endif %}>
+                                Anular anticipo
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .vt-page { background: #e8f4f8; min-height: 100vh; }
+    .vt-badge { border-radius: 999px; padding: .3rem .75rem; font-size: .75rem; font-weight: 700; display: inline-block; }
+    .vt-A, .vt-e-P { background: #e3f2fd; color: #0d47a1; }
+    .vt-R { background: #fff3e0; color: #e65100; }
+    .vt-C, .vt-e-V { background: #e8f5e9; color: #2e7d32; }
+    .vt-e-O { background: #ffebee; color: #c62828; }
+    .vt-expense { border: 1px solid #bbdefb; border-radius: 12px; padding: 12px; margin-bottom: 12px; background: #fff; }
+    .vt-line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e3f2fd; color: #1565c0; }
+    .vt-line-total { border-bottom: 0; color: #0d47a1; font-size: 1.05rem; }
+    .btn-sales-rounded { border-radius: 12px !important; }
+</style>
+{% endblock body %}

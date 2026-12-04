@@ -1,0 +1,151 @@
+{% extends 'home.html' %}
+
+{% block title %}Registrar gastos{% endblock title %}
+
+{% block body %}
+<div class="dv-page">
+    <a class="dv-back" href="{% url 'accounting:driver_travel_home' %}"><i class="fas fa-arrow-left"></i> Mis viáticos</a>
+
+    <div class="dv-hero">
+        <div class="small text-uppercase">{{ advance.get_status_display }}</div>
+        <h1>{{ advance.destination }}</h1>
+        <p>{{ advance.assignment_date|date:"d/m/Y" }}{% if advance.concept %} · {{ advance.concept|upper }}{% endif %}</p>
+    </div>
+
+    <div class="dv-summary">
+        <div><span>Entregado</span><b>S/ {{ advance.amount|floatformat:2 }}</b></div>
+        <div><span>Gastado</span><b>S/ {{ advance.registered_total|floatformat:2 }}</b></div>
+        <div><span>Disponible</span><b>S/ {{ advance.available|floatformat:2 }}</b></div>
+    </div>
+
+    {% if advance.status == 'A' %}
+    <form class="dv-form" method="post" action="{% url 'accounting:driver_expense_save' advance.pk %}">
+        {% csrf_token %}
+        <h2>Nuevo gasto</h2>
+        <div class="dv-types">
+            {% for expense_type in expense_types %}
+            <label class="dv-type">
+                <input type="radio" name="expense_type" value="{{ expense_type.pk }}" required>
+                <span><i class="fas {{ expense_type.icon }}"></i>{{ expense_type.name }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        <label for="expense_date">Fecha</label>
+        <input id="expense_date" type="date" name="expense_date" value="{{ today }}" required>
+        <label for="concept">Concepto</label>
+        <input id="concept" type="text" name="concept" maxlength="180" placeholder="EJ. ALMUERZO EN NAZCA" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
+        <label for="amount">Monto</label>
+        <input id="amount" type="number" inputmode="decimal" name="amount" min="0.01" step="0.01" placeholder="0.00" required>
+        <button type="submit" class="dv-save">Guardar gasto</button>
+    </form>
+    {% elif advance.status == 'R' %}
+    <div class="dv-note">Sus gastos están en revisión. Si administración se los devuelve, podrá corregirlos.</div>
+    {% else %}
+    <div class="dv-note">Este viático ya fue cuadrado{% if advance.settlement_date %} el {{ advance.settlement_date|date:"d/m/Y" }}{% endif %}.</div>
+    {% endif %}
+
+    <h2 class="dv-list-title">Gastos de este viaje</h2>
+    {% for expense in advance.expense_rows %}
+    <div class="dv-item">
+        <div>
+            <strong><i class="fas {{ expense.expense_type.icon }} mr-1"></i>{{ expense.expense_type.name }}</strong>
+            <div class="dv-concept">{{ expense.concept|upper }}</div>
+            <small>{{ expense.expense_date|date:"d/m/Y" }} · {{ expense.get_status_display }}</small>
+            {% if expense.review_note %}<div class="dv-obs">{{ expense.review_note }}</div>{% endif %}
+        </div>
+        <div class="dv-item-side">
+            <b>S/ {{ expense.amount|floatformat:2 }}</b>
+            {% if advance.status == 'A' %}
+            <form method="post" action="{% url 'accounting:driver_expense_delete' advance.pk expense.pk %}">
+                {% csrf_token %}
+                <button type="submit">Quitar</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+    <p class="dv-empty-list">Aún no hay gastos.</p>
+    {% endfor %}
+
+    {% if advance.status == 'A' %}
+    <form method="post" action="{% url 'accounting:driver_advance_submit' advance.pk %}" class="dv-finish">
+        {% csrf_token %}
+        <button type="submit">Terminé de registrar</button>
+        <small>Después de esto, administración valida los gastos y hace el cuadre.</small>
+    </form>
+    {% endif %}
+</div>
+<style>
+    .dv-page { background: #e8f4f8; min-height: 100vh; padding: 12px 12px 88px; }
+    .dv-back { display: inline-flex; align-items: center; gap: 8px; color: #0d47a1; font-weight: 700; margin-bottom: 10px; }
+    .dv-hero { background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%); color: #fff; border-radius: 18px; padding: 18px; }
+    .dv-hero h1 { font-size: 1.45rem; margin: 0; font-weight: 700; color: #fff !important; }
+    .dv-hero p { margin: 4px 0 0; color: #fff !important; }
+    .dv-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .dv-summary div { background: #fff; border: 1px solid #bbdefb; border-radius: 14px; padding: 10px; }
+    .dv-summary span { display: block; color: #1565c0; font-size: .72rem; text-transform: uppercase; }
+    .dv-summary b { color: #0d47a1; }
+    .dv-form, .dv-item, .dv-note { background: #fff; border: 1px solid #bbdefb; border-radius: 18px; padding: 14px; margin-bottom: 12px; max-width: 100%; }
+    .dv-form { overflow: hidden; }
+    .dv-form h2, .dv-list-title { color: #0d47a1; font-size: 1.1rem; margin: 0 0 10px; }
+    .dv-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .dv-type { position: relative; }
+    .dv-type input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+    .dv-type span { display: flex; align-items: center; gap: 8px; min-height: 52px; border: 2px solid #bbdefb; border-radius: 14px; padding: 8px 10px; color: #0d47a1; font-weight: 700; background: #f0f8fc; }
+    .dv-type input:checked + span { background: #0d47a1; color: #fff; border-color: #0d47a1; }
+    .dv-form label { display: block; color: #1565c0; font-weight: 700; margin-bottom: 4px; }
+    .dv-form input[type="date"], .dv-form input[type="text"], .dv-form input[type="number"] {
+        display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+        border: 2px solid #bbdefb; border-radius: 14px; min-height: 52px; font-size: 16px; padding: 0 12px; margin-bottom: 12px; color: #0d47a1;
+    }
+    .dv-form input[type="date"] {
+        -webkit-appearance: none; appearance: none; background: #fff;
+    }
+    .dv-concept { text-transform: uppercase; word-break: break-word; }
+    .dv-form input:focus { outline: none; border-color: #1565c0; box-shadow: 0 0 0 .2rem rgba(21, 101, 192, .2); }
+    .dv-save, .dv-finish button, .dv-item button { width: 100%; min-height: 52px; border: 0; border-radius: 14px; font-weight: 700; font-size: 1rem; }
+    .dv-save, .dv-finish button { background: #0d47a1; color: #fff; }
+    .dv-item { display: flex; justify-content: space-between; gap: 12px; }
+    .dv-item strong { color: #0d47a1; }
+    .dv-item small { color: #5c7ea6; }
+    .dv-item-side { text-align: right; min-width: 92px; }
+    .dv-item-side b { display: block; color: #0d47a1; }
+    .dv-item button { min-height: 36px; margin-top: 6px; background: #ffebee; color: #c62828; font-size: .85rem; }
+    .dv-obs { color: #e65100; font-size: .85rem; margin-top: 4px; }
+    .dv-finish { position: sticky; bottom: 8px; background: #fff; border: 1px solid #bbdefb; border-radius: 18px; padding: 12px; }
+    .dv-finish small, .dv-note, .dv-empty-list { color: #1565c0; }
+    .dv-note { color: #0d47a1; }
+    @media (max-width: 991px) {
+        .erp-main-content { padding-left: 10px !important; padding-right: 10px !important; }
+        .dv-page { padding-left: 0; padding-right: 0; overflow-x: hidden; }
+        .dv-form input[type="date"] { padding-left: 10px; padding-right: 8px; }
+    }
+    @media (min-width: 768px) {
+        .dv-page { max-width: 760px; margin: 0 auto; }
+        .dv-types { grid-template-columns: repeat(3, 1fr); }
+    }
+</style>
+<script>
+$(function () {
+    var concept = document.getElementById('concept');
+    if (concept) {
+        concept.addEventListener('input', function () {
+            var end = concept.selectionEnd;
+            concept.value = concept.value.toUpperCase();
+            if (end !== null) {
+                concept.setSelectionRange(end, end);
+            }
+        });
+    }
+    function keepMenuClosed() {
+        if (window.innerWidth >= 992) {
+            return;
+        }
+        $('#erp-sidebar').addClass('erp-sidebar-hidden');
+        $('body').addClass('erp-sidebar-hidden');
+        $('#sidebar-overlay').removeClass('active');
+    }
+    $(document).on('focusin pointerdown', '.dv-page', keepMenuClosed);
+});
+</script>
+{% endblock body %}

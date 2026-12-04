@@ -1,4 +1,4 @@
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
@@ -219,7 +219,7 @@ def get_employee_queryset():
         Prefetch(
             'worker_set',
             queryset=Worker.objects.select_related(
-                'occupation_private_sector', 'occupation_public_sector', 'user'
+                'occupation_private_sector', 'occupation_public_sector', 'user', 'employee_category'
             ).prefetch_related(
                 Prefetch(
                     'establishment_set',
@@ -266,7 +266,7 @@ class ProfileView(View):
         employee = None
         try:
             worker = Worker.objects.select_related(
-                'employee', 'occupation_private_sector', 'occupation_public_sector', 'user'
+                'employee', 'occupation_private_sector', 'occupation_public_sector', 'user', 'employee_category'
             ).prefetch_related(
                 Prefetch('establishment_set', queryset=Establishment.objects.select_related('subsidiary').order_by('-id'))
             ).filter(user=request.user).order_by('-id').first()
@@ -304,41 +304,186 @@ class PasswordChangeDoneView(TemplateView):
     template_name = 'hrm/settings_password_done.html'
 
 
+def _optional_date(value):
+    value = (value or '').strip()
+    return value or None
+
+
+def _worker_error(message):
+    return JsonResponse({'error': message}, status=HTTPStatus.BAD_REQUEST)
+
+
+def labor_form_context(worker=None):
+    period = type_period = establishment = None
+    if worker is not None:
+        period = Period.objects.filter(worker=worker, category='1', register_type='1').last()
+        type_period = Period.objects.filter(worker=worker, category='1', register_type='2').last()
+        establishment = Establishment.objects.filter(worker=worker).select_related('subsidiary').last()
+    return {
+        'worker': worker,
+        'formatdate': datetime.now().strftime('%Y-%m-%d'),
+        'form_worker': FormWorker(instance=worker) if worker else FormWorker(),
+        'form_period': FormPeriod(instance=type_period) if type_period else FormPeriod(),
+        'form_establishment': FormEstablishment(instance=establishment) if establishment else FormEstablishment(),
+        'period1': period,
+        'period2': type_period,
+    }
+
+
+def occupation_search(request):
+    term = (request.GET.get('q') or '').strip()
+    occupations = OccupationPrivateSector.objects.all()
+    if len(term) < 2:
+        occupations = occupations.none()
+    else:
+        occupations = occupations.filter(Q(name__icontains=term) | Q(id__icontains=term))
+    results = [
+        {'id': item.id, 'text': item.name}
+        for item in occupations.order_by('name')[:20]
+    ]
+    return JsonResponse({'results': results})
+
+
+def apply_worker_data(employee, post, worker=None):
+    category_id = (post.get('employee_category') or '').strip()
+    if not category_id:
+        return None, 'Seleccione el tipo de empleado.'
+    try:
+        category = EmployeeCategory.objects.get(id=int(category_id))
+    except (EmployeeCategory.DoesNotExist, ValueError):
+        return None, 'El tipo de empleado no existe.'
+
+    worker_type_id = (post.get('worker_type') or '').strip()
+    if not worker_type_id:
+        return None, 'Seleccione el tipo de trabajador.'
+    try:
+        worker_type = WorkerType.objects.get(id=worker_type_id)
+    except WorkerType.DoesNotExist:
+        return None, 'El tipo de trabajador no existe.'
+
+    contract_id = (post.get('contract_type') or '').strip()
+    if not contract_id:
+        return None, 'Seleccione el tipo de contrato.'
+    try:
+        contract = ContractType.objects.get(id=contract_id)
+    except ContractType.DoesNotExist:
+        return None, 'El tipo de contrato no existe.'
+
+    subsidiary_id = (post.get('subsidiary') or '').strip()
+    if not subsidiary_id:
+        return None, 'Seleccione la sede.'
+    try:
+        subsidiary = Subsidiary.objects.get(id=int(subsidiary_id))
+    except (Subsidiary.DoesNotExist, ValueError):
+        return None, 'La sede no existe.'
+
+    occupation = None
+    occupation_id = (post.get('occupation_private_sector') or '').strip()
+    if occupation_id:
+        try:
+            occupation = OccupationPrivateSector.objects.get(id=occupation_id)
+        except OccupationPrivateSector.DoesNotExist:
+            return None, 'La ocupación no existe.'
+
+    situation = None
+    situation_id = (post.get('situation') or '').strip()
+    if situation_id:
+        try:
+            situation = Situation.objects.get(id=situation_id)
+        except Situation.DoesNotExist:
+            return None, 'La situación no existe.'
+
+    try:
+        remuneration = float(post.get('initial_basic_remuneration') or 0)
+    except ValueError:
+        return None, 'La remuneración no es válida.'
+
+    user_id = (post.get('user') or '').strip()
+    create_user = post.get('create_user') is not None
+    user_obj = worker.user if worker else None
+    if user_id:
+        try:
+            user_obj = User.objects.get(id=int(user_id))
+        except (User.DoesNotExist, ValueError):
+            return None, 'El usuario no existe.'
+        taken = Worker.objects.filter(user=user_obj)
+        if worker is not None:
+            taken = taken.exclude(pk=worker.pk)
+        if taken.exists():
+            return None, 'Este usuario ya está siendo utilizado por otro empleado.'
+    elif create_user and user_obj is None:
+        base = ((employee.names or 'u')[:1] + (employee.paternal_last_name or 'user')).lower().replace(' ', '')
+        username = base + str(employee.id)
+        while User.objects.filter(username=username).exists():
+            username = username + 'x'
+        user_obj = User(username=username, email=username + '@user.com')
+        user_obj.set_password(employee.document_number or '123456')
+        user_obj.save()
+
+    if worker is None:
+        worker = Worker(employee=employee)
+    worker.employee_category = category
+    worker.occupation_private_sector = occupation
+    worker.contract_type = contract
+    worker.periodicity = post.get('periodicity') or '1'
+    worker.initial_basic_remuneration = remuneration
+    worker.situation = situation
+    worker.payment_type = post.get('payment_type') or '1'
+    worker.user = user_obj
+    worker.save()
+
+    period = Period.objects.filter(worker=worker, category='1', register_type='1').last()
+    if period is None:
+        period = Period(worker=worker, category='1', register_type='1')
+    period.start_or_restart_date = _optional_date(post.get('period_start_date'))
+    period.ending_date = _optional_date(post.get('period_end_date'))
+    period.save()
+
+    type_period = Period.objects.filter(worker=worker, category='1', register_type='2').last()
+    if type_period is None:
+        type_period = Period(worker=worker, category='1', register_type='2')
+    type_period.start_or_restart_date = _optional_date(post.get('worker_type_start_date')) or period.start_or_restart_date
+    type_period.ending_date = _optional_date(post.get('worker_type_end_date'))
+    type_period.worker_type = worker_type
+    type_period.indicator_of_the_type_of_registration = str(worker_type.id)
+    type_period.save()
+
+    establishment = Establishment.objects.filter(worker=worker).last()
+    if establishment is None:
+        establishment = Establishment(worker=worker)
+    establishment.subsidiary = subsidiary
+    establishment.ruc_own = subsidiary.ruc
+    establishment.save()
+
+    return worker, None
+
+
 class JsonEmployeeCreate(CreateView):
     model = Employee
     form_class = FormEmployee
     template_name = 'hrm/employee_create.html'
 
-    def post(self, request):
-        # Recibe como parámetro una representación de un diccionario
-        data = dict()
-        # if not request.POST._mutable:
-        #     request.POST._mutable = True
-        # if request.POST['address_1_road_type'] == '0':
-        #     request.POST['address_1_road_type'] = ''
-        form = FormEmployee(request.POST, request.FILES)
+    def get_context_data(self, **kwargs):
+        context = super(JsonEmployeeCreate, self).get_context_data(**kwargs)
+        context.update(labor_form_context())
+        return context
 
-        if form.is_valid():
-            print('isvalid()')
-            employee = form.save()
-            # converting a database model to a dictionary...
-            data['employee'] = model_to_dict(employee)
-            # Encode into JSON formatted Data
-            result = json.dumps(data, cls=ExtendedEncoder)
-            # Para pasar cualquier otro objeto serializable JSON, debe establecer el parámetro seguro en False.
-            response = JsonResponse(result, safe=False)
-            # change status code in JsonResponse
-            response.status_code = HTTPStatus.OK
-        else:
-            # use form.errors to add the error msg as a dictonary
-            data['error'] = "form not valid!"
-            data['form_invalid'] = form.errors
-            # Por defecto, el primer parámetro de JsonResponse, debe ser una instancia dict.
-            # Para pasar cualquier otro objeto serializable JSON, debe establecer el parámetro seguro en False.
-            response = JsonResponse(data)
-            # change status code in JsonResponse
-            response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-        return response
+    def post(self, request):
+        form = FormEmployee(request.POST, request.FILES)
+        if not form.is_valid():
+            return JsonResponse({
+                'error': 'Revise los datos personales.',
+                'form_invalid': form.errors,
+            }, status=HTTPStatus.BAD_REQUEST)
+        try:
+            with transaction.atomic():
+                employee = form.save()
+                worker, error = apply_worker_data(employee, request.POST)
+                if error:
+                    raise ValueError(error)
+        except ValueError as exc:
+            return _worker_error(str(exc))
+        return JsonResponse({'success': True, 'worker': worker.pk}, status=HTTPStatus.OK)
 
 
 class JsonEmployeeUpdate(UpdateView):
@@ -346,23 +491,30 @@ class JsonEmployeeUpdate(UpdateView):
     form_class = FormEmployee
     template_name = 'hrm/employee_update.html'
 
+    def get_context_data(self, **kwargs):
+        context = super(JsonEmployeeUpdate, self).get_context_data(**kwargs)
+        worker = Worker.objects.filter(employee=self.object).select_related('occupation_private_sector').order_by('-id').first()
+        context.update(labor_form_context(worker))
+        return context
+
     def post(self, request, pk):
-        data = dict()
         employee = self.model.objects.get(pk=pk)
-        # form = SnapForm(request.POST, request.FILES, instance=instance)
         form = self.form_class(instance=employee, data=request.POST, files=request.FILES)
-        if form.is_valid():
-            employee = form.save()
-            data['employee'] = model_to_dict(employee)
-            result = json.dumps(data, cls=ExtendedEncoder)
-            response = JsonResponse(result, safe=False)
-            response.status_code = HTTPStatus.OK
-        else:
-            data['error'] = "form not valid!"
-            data['form_invalid'] = form.errors
-            response = JsonResponse(data)
-            response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-        return response
+        if not form.is_valid():
+            return JsonResponse({
+                'error': 'Revise los datos personales.',
+                'form_invalid': form.errors,
+            }, status=HTTPStatus.BAD_REQUEST)
+        worker = Worker.objects.filter(employee=employee).order_by('-id').first()
+        try:
+            with transaction.atomic():
+                employee = form.save()
+                worker, error = apply_worker_data(employee, request.POST, worker)
+                if error:
+                    raise ValueError(error)
+        except ValueError as exc:
+            return _worker_error(str(exc))
+        return JsonResponse({'success': True, 'worker': worker.pk}, status=HTTPStatus.OK)
 
 
 class ExtendedEncoder(DjangoJSONEncoder):
@@ -374,6 +526,9 @@ class ExtendedEncoder(DjangoJSONEncoder):
 
 
 def get_worker_designation(request):
+    return JsonResponse({
+        'error': 'Los datos del trabajador se completan en el mismo formulario de registro o edición.',
+    }, status=HTTPStatus.BAD_REQUEST)
     if request.method == 'GET':
         data = dict()
         pk = request.GET.get('pk', '')
@@ -394,6 +549,7 @@ def get_worker_designation(request):
         pensioner_regimes = PensionerRegime.objects.all()
         labor_regimes = LaborRegime.objects.all()
         occupational_categories = OccupationalCategory.objects.all()
+        employee_categories = EmployeeCategory.objects.all()
         formatdate = current_date.strftime("%Y-%m-%d")
         print(formatdate)
         t = loader.get_template('hrm/employee_worker_designation.html')
@@ -408,6 +564,7 @@ def get_worker_designation(request):
             'pensioner_regimes': pensioner_regimes,
             'labor_regimes': labor_regimes,
             'occupational_categories': occupational_categories,
+            'employee_categories': employee_categories,
         })
 
         return JsonResponse({
@@ -418,229 +575,19 @@ def get_worker_designation(request):
 
 def create_worker(request):
     if request.method == 'POST':
-
-        employee = request.POST.get('employee')
-        employee_obj = Employee.objects.get(id=int(employee))
-
-        period_start_date = request.POST.get('period_start_date')
-        period_end_date = request.POST.get('period_end_date')
-        reason_for_withdrawal = request.POST.get('reason_for_withdrawal')
-
-        worker_type = request.POST.get('worker_type')
-        worker_type_obj = WorkerType.objects.get(id=worker_type)
-
-        worker_type_start_date = request.POST.get('worker_type_start_date')
-        worker_type_end_date = request.POST.get('worker_type_end_date')
-
-        labor_regime = request.POST.get('labor_regime')
-        labor_regime_obj = LaborRegime.objects.get(id=labor_regime)
-        occupational_category = request.POST.get('occupational_category')
-        occupational_category_obj = OccupationalCategory.objects.get(id=occupational_category)
-
-        occupation_private_sector = request.POST.get('occupation_private_sector')
-        occupation_public_sector = request.POST.get('occupation_public_sector')
-        occupation_public_sector_obj = None
-        occupation_private_sector_obj = None
-        if labor_regime == '01':
-            if occupation_private_sector != '':
-                occupation_private_sector_obj = OccupationPrivateSector.objects.get(id=occupation_private_sector)
-            else:
-                response = JsonResponse({'error': "Elija ocupacion del sector privado."})
-                response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-                return response
-
-        else:
-            if labor_regime == '02':
-
-                if occupation_public_sector != '':
-                    occupation_public_sector_obj = OccupationPublicSector.objects.get(id=occupation_public_sector)
-                else:
-                    response = JsonResponse({'error': "Elija ocupacion del sector publico."})
-                    response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-                    return response
-
-        contract_type = request.POST.get('contract_type')
-        if contract_type != '':
-            contract_type_obj = ContractType.objects.get(id=contract_type)
-        else:
-            response = JsonResponse({'error': "Elija tipo de contrato."})
-            response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-            return response
-
-        payment_type = request.POST.get('payment_type')
-        periodicity = request.POST.get('periodicity')
-
-        initial_basic_remuneration = request.POST.get('initial_basic_remuneration')
-
-        subject_to_maximum_working_day = 0
-        if request.POST.get('subject_to_maximum_working_day') is not None:
-            subject_to_maximum_working_day = 1
-
-        subject_to_atypical_regime = 0
-        if request.POST.get('subject_to_atypical_regime') is not None:
-            subject_to_atypical_regime = 1
-
-        subject_to_night_time = 0
-        if request.POST.get('subject_to_night_time') is not None:
-            subject_to_night_time = 1
-
-        special_situation = request.POST.get('special_situation')
-        special_situation_obj = SpecialSituation.objects.get(id=special_situation)
-
-        disability = 0
-        if request.POST.get('disability') is not None:
-            disability = 1
-
-        is_unionized = 0
-        if request.POST.get('is_unionized') is not None:
-            is_unionized = 1
-
-        situation = request.POST.get('situation')
-
-        situation_obj = Situation.objects.get(id=situation)
-
-        health_insurance_regime = request.POST.get('health_insurance_regime')
-        health_insurance_regime_obj = HealthInsuranceRegime.objects.get(id=health_insurance_regime)
-        health_insurance_regime_start_date = request.POST.get('health_insurance_regime_start_date')
-        health_insurance_regime_end_date = request.POST.get('health_insurance_regime_end_date')
-
-        pensioner_regime = request.POST.get('pensioner_regime')
-        pensioner_regime_obj = PensionerRegime.objects.get(id=pensioner_regime)
-        cuspp = request.POST.get('cuspp')
-        pensioner_regime_start_date = request.POST.get('pensioner_regime_start_date')
-        pensioner_regime_end_date = request.POST.get('pensioner_regime_end_date')
-
-        sctr_pension = request.POST.get('sctr_pension', '0')
-        sctr_health_start_date = request.POST.get('sctr_health_start_date')
-        sctr_health_end_date = request.POST.get('sctr_health_end_date')
-
-        educational_situation = request.POST.get('educational_situation')
-        educational_situation_obj = EducationalSituation.objects.get(id=educational_situation)
-
-        exempted_5th_category_rent = 0
-        if request.POST.get('exempted_5th_category_rent') is not None:
-            exempted_5th_category_rent = 1
-
-        agreement_to_avoid_double_taxation = 0
-        if request.POST.get('agreement_to_avoid_double_taxation') is not None:
-            agreement_to_avoid_double_taxation = 1
-
-        subsidiary = request.POST.get('subsidiary')
-        subsidiary_obj = Subsidiary.objects.get(id=subsidiary)
-
-        financial_system_entity = request.POST.get('financial_system_entity')
-        account_number_where_the_remuneration_is_paid = request.POST.get(
-            'account_number_where_the_remuneration_is_paid')
-
-        user = request.POST.get('user', '')
-        create_user = 0
-        if request.POST.get('create_user') is not None:
-            create_user = 1
-
-        user_obj = None
-        if user != '':
-            user_obj = User.objects.get(id=user)
-            if user_obj.employee is not None:
-                response = JsonResponse({'error': "Este usuario ya esta siendo utilizado por otro empleado."})
-                response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-                return response
-        else:
-            if bool(create_user):
-                username = employee_obj.names.lower()[:1] + employee_obj.paternal_last_name.lower() + str(
-                    employee_obj.id)
-                user_email = username + '@user.com'
-                user_obj = User(
-                    username=username,
-                    email=user_email,
-                )
-                user_obj.set_password(employee_obj.document_number)
-                user_obj.save()
-
-        worker_obj = Worker(
-            employee=employee_obj,  # oblig
-            labor_regime=labor_regime_obj,  # oblig
-            educational_situation=educational_situation_obj,  # oblig
-            occupation_public_sector=occupation_public_sector_obj,  #
-            occupation_private_sector=occupation_private_sector_obj,  # oblig
-            disability=bool(int(disability)),  # oblig
-            cuspp=cuspp,  #
-            sctr_pension=sctr_pension,  #
-            contract_type=contract_type_obj,  # oblig
-            subject_to_atypical_regime=bool(int(subject_to_atypical_regime)),  # oblig
-            subject_to_maximum_working_day=bool(int(subject_to_maximum_working_day)),  # oblig
-            subject_to_night_time=bool(int(subject_to_night_time)),  # oblig
-            is_unionized=bool(int(is_unionized)),  # oblig
-            periodicity=periodicity,  # oblig
-            initial_basic_remuneration=float(initial_basic_remuneration),  # oblig
-            situation=situation_obj,  # oblig
-            exempted_5th_category_rent=bool(int(exempted_5th_category_rent)),  # oblig
-            special_situation=special_situation_obj,  # oblig
-            payment_type=payment_type,  # oblig
-            occupational_category=occupational_category_obj,  #
-            agreement_to_avoid_double_taxation=agreement_to_avoid_double_taxation,  # oblig
-            user=user_obj
-        )
-        # print(worker_obj)
-        worker_obj.save()
-
-        period_obj1 = Period(
-            worker=worker_obj,
-            category='1',  # Trabajador
-            register_type='1',  # Período
-            start_or_restart_date=period_start_date,
-        )
-        period_obj1.save()
-
-        period_obj2 = Period(
-            worker=worker_obj,
-            category='1',  # Trabajador
-            register_type='2',  # Tipo de trabajador
-            start_or_restart_date=worker_type_start_date,
-            indicator_of_the_type_of_registration=str(worker_type_obj.id),
-            worker_type=worker_type_obj
-        )
-        period_obj2.save()
-
-        period_obj3 = Period(
-            worker=worker_obj,
-            category='1',  # Trabajador
-            register_type='3',  # Régimen de Aseguramiento de Salud
-            start_or_restart_date=health_insurance_regime_start_date,
-            indicator_of_the_type_of_registration=str(health_insurance_regime_obj.id),
-            health_insurance_regime=health_insurance_regime_obj
-        )
-        period_obj3.save()
-
-        period_obj4 = Period(
-            worker=worker_obj,
-            category='1',  # Trabajador
-            register_type='4',  # Régimen pensionario
-            start_or_restart_date=pensioner_regime_start_date,
-            indicator_of_the_type_of_registration=str(pensioner_regime_obj.id),
-            pensioner_regime=pensioner_regime_obj
-        )
-        period_obj4.save()
-
-        establishment_obj = Establishment(
-            worker=worker_obj,
-            subsidiary=subsidiary_obj,
-            ruc_own=subsidiary_obj.ruc,
-        )
-        establishment_obj.save()
-
-        if financial_system_entity != '':
-            financial_system_entity_obj = FinancialSystemEntity.objects.get(id=financial_system_entity)
-            payment_account_data_obj = PaymentAccountData(
-                worker=worker_obj,
-                financial_system_entity=financial_system_entity_obj,
-                account_number_where_the_remuneration_is_paid=account_number_where_the_remuneration_is_paid,
-            )
-            payment_account_data_obj.save()
-
-        return JsonResponse({
-            'success': True,
-            # 'form': t.render(c),
-        }, status=HTTPStatus.OK)
+        try:
+            employee = Employee.objects.get(id=int(request.POST.get('employee') or 0))
+        except (Employee.DoesNotExist, ValueError):
+            return _worker_error('El trabajador no existe.')
+        try:
+            with transaction.atomic():
+                worker, error = apply_worker_data(employee, request.POST)
+                if error:
+                    raise ValueError(error)
+        except ValueError as exc:
+            return _worker_error(str(exc))
+        return JsonResponse({'success': True}, status=HTTPStatus.OK)
+    return _worker_error('Peticion incorrecta')
 
 
 def get_establishment_code(request):
@@ -766,6 +713,9 @@ def update_worker_user(request):
 
 
 def edit_worker_designation(request):
+    return JsonResponse({
+        'error': 'Los datos del trabajador se completan en el mismo formulario de registro o edición.',
+    }, status=HTTPStatus.BAD_REQUEST)
     if request.method == 'GET':
         data = dict()
         pk = request.GET.get('pk', '')
@@ -797,6 +747,7 @@ def edit_worker_designation(request):
         pensioner_regimes = PensionerRegime.objects.all()
         labor_regimes = LaborRegime.objects.all()
         occupational_categories = OccupationalCategory.objects.all()
+        employee_categories = EmployeeCategory.objects.all()
         formatdate = current_date.strftime("%Y-%m-%d")
 
         t = loader.get_template('hrm/employee_worker_update_designation.html')
@@ -817,6 +768,7 @@ def edit_worker_designation(request):
             'pensioner_regimes': pensioner_regimes,
             'labor_regimes': labor_regimes,
             'occupational_categories': occupational_categories,
+            'employee_categories': employee_categories,
         })
 
         return JsonResponse({
@@ -827,193 +779,19 @@ def edit_worker_designation(request):
 
 def update_worker(request):
     if request.method == 'POST':
-
-        worker = request.POST.get('worker')
-        worker_obj = Worker.objects.get(id=int(worker))
-
-        period_start_date = request.POST.get('period_start_date')
-        period_end_date = request.POST.get('period_end_date')
-        reason_for_withdrawal = request.POST.get('reason_for_withdrawal')
-
-        worker_type = request.POST.get('worker_type')
-        worker_type_obj = WorkerType.objects.get(id=worker_type)
-
-        worker_type_start_date = request.POST.get('worker_type_start_date')
-        worker_type_end_date = request.POST.get('worker_type_end_date')
-
-        labor_regime = request.POST.get('labor_regime')
-        labor_regime_obj = LaborRegime.objects.get(id=labor_regime)
-        occupational_category = request.POST.get('occupational_category')
-        occupational_category_obj = OccupationalCategory.objects.get(id=occupational_category)
-
-        occupation_private_sector = request.POST.get('occupation_private_sector')
-        occupation_public_sector = request.POST.get('occupation_public_sector')
-        occupation_public_sector_obj = None
-        occupation_private_sector_obj = None
-        if labor_regime == '01':
-            if occupation_private_sector != '':
-                occupation_private_sector_obj = OccupationPrivateSector.objects.get(id=occupation_private_sector)
-            else:
-                response = JsonResponse({'error': "Elija ocupacion del sector privado."})
-                response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-                return response
-
-        else:
-            if labor_regime == '02':
-
-                if occupation_public_sector != '':
-                    occupation_public_sector_obj = OccupationPublicSector.objects.get(id=occupation_public_sector)
-                else:
-                    response = JsonResponse({'error': "Elija ocupacion del sector publico."})
-                    response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-                    return response
-
-        contract_type = request.POST.get('contract_type')
-        if contract_type != '':
-            contract_type_obj = ContractType.objects.get(id=contract_type)
-        else:
-            response = JsonResponse({'error': "Elija tipo de contrato."})
-            response.status_code = HTTPStatus.INTERNAL_SERVER_ERROR
-            return response
-
-        payment_type = request.POST.get('payment_type')
-        periodicity = request.POST.get('periodicity')
-
-        initial_basic_remuneration = request.POST.get('initial_basic_remuneration')
-
-        subject_to_maximum_working_day = 0
-        if request.POST.get('subject_to_maximum_working_day') is not None:
-            subject_to_maximum_working_day = 1
-
-        subject_to_atypical_regime = 0
-        if request.POST.get('subject_to_atypical_regime') is not None:
-            subject_to_atypical_regime = 1
-
-        subject_to_night_time = 0
-        if request.POST.get('subject_to_night_time') is not None:
-            subject_to_night_time = 1
-
-        special_situation = request.POST.get('special_situation')
-        special_situation_obj = SpecialSituation.objects.get(id=special_situation)
-
-        disability = 0
-        if request.POST.get('disability') is not None:
-            disability = 1
-
-        is_unionized = 0
-        if request.POST.get('is_unionized') is not None:
-            is_unionized = 1
-
-        situation = request.POST.get('situation')
-
-        situation_obj = Situation.objects.get(id=situation)
-
-        health_insurance_regime = request.POST.get('health_insurance_regime')
-        health_insurance_regime_obj = HealthInsuranceRegime.objects.get(id=health_insurance_regime)
-        health_insurance_regime_start_date = request.POST.get('health_insurance_regime_start_date')
-        health_insurance_regime_end_date = request.POST.get('health_insurance_regime_end_date')
-
-        pensioner_regime = request.POST.get('pensioner_regime')
-        pensioner_regime_obj = PensionerRegime.objects.get(id=pensioner_regime)
-        cuspp = request.POST.get('cuspp')
-        pensioner_regime_start_date = request.POST.get('pensioner_regime_start_date')
-        pensioner_regime_end_date = request.POST.get('pensioner_regime_end_date')
-
-        sctr_pension = request.POST.get('sctr_pension', '0')
-        sctr_health_start_date = request.POST.get('sctr_health_start_date')
-        sctr_health_end_date = request.POST.get('sctr_health_end_date')
-
-        educational_situation = request.POST.get('educational_situation')
-        educational_situation_obj = EducationalSituation.objects.get(id=educational_situation)
-
-        exempted_5th_category_rent = 0
-        if request.POST.get('exempted_5th_category_rent') is not None:
-            exempted_5th_category_rent = 1
-
-        agreement_to_avoid_double_taxation = 0
-        if request.POST.get('agreement_to_avoid_double_taxation') is not None:
-            agreement_to_avoid_double_taxation = 1
-
-        subsidiary = request.POST.get('subsidiary')
-        subsidiary_obj = Subsidiary.objects.get(id=subsidiary)
-
-        financial_system_entity = request.POST.get('financial_system_entity')
-        account_number_where_the_remuneration_is_paid = request.POST.get(
-            'account_number_where_the_remuneration_is_paid')
-
-        worker_obj.labor_regime = labor_regime_obj  # oblig
-        worker_obj.educational_situation = educational_situation_obj  # oblig
-        worker_obj.occupation_public_sector = occupation_public_sector_obj  #
-        worker_obj.occupation_private_sector = occupation_private_sector_obj  # oblig
-        worker_obj.disability = bool(int(disability))  # oblig
-        worker_obj.cuspp = cuspp  #
-        worker_obj.sctr_pension = sctr_pension  #
-        worker_obj.contract_type = contract_type_obj  # oblig
-        worker_obj.subject_to_atypical_regime = bool(int(subject_to_atypical_regime))  # oblig
-        worker_obj.subject_to_maximum_working_day = bool(int(subject_to_maximum_working_day))  # oblig
-        worker_obj.subject_to_night_time = bool(int(subject_to_night_time))  # oblig
-        worker_obj.is_unionized = bool(int(is_unionized))  # oblig
-        worker_obj.periodicity = periodicity  # oblig
-        worker_obj.initial_basic_remuneration = float(initial_basic_remuneration)  # oblig
-        worker_obj.situation = situation_obj  # oblig
-        worker_obj.exempted_5th_category_rent = bool(int(exempted_5th_category_rent))  # oblig
-        worker_obj.special_situation = special_situation_obj  # oblig
-        worker_obj.payment_type = payment_type  # oblig
-        worker_obj.occupational_category = occupational_category_obj  #
-        worker_obj.agreement_to_avoid_double_taxation = agreement_to_avoid_double_taxation  # oblig
-        worker_obj.save()
-
-        # Período
-        period_obj1 = Period.objects.filter(worker=worker_obj, category='1', register_type='1').last()
-        # Tipo de trabajador
-        period_obj2 = Period.objects.filter(worker=worker_obj, category='1', register_type='2').last()
-        # Régimen de Aseguramiento de Salud
-        period_obj3 = Period.objects.filter(worker=worker_obj, category='1', register_type='3').last()
-        # Régimen pensionario
-        period_obj4 = Period.objects.filter(worker=worker_obj, category='1', register_type='4').last()
-
-        establishment_obj = Establishment.objects.filter(worker=worker_obj).last()
-        payment_account_data_obj = PaymentAccountData.objects.filter(worker=worker_obj).last()
-
-        period_obj1.start_or_restart_date = period_start_date
-        period_obj1.save()
-
-        period_obj2.start_or_restart_date = worker_type_start_date
-        period_obj2.indicator_of_the_type_of_registration = str(worker_type_obj.id)
-        period_obj2.worker_type = worker_type_obj
-        period_obj2.save()
-
-        period_obj3.start_or_restart_date = health_insurance_regime_start_date
-        period_obj3.indicator_of_the_type_of_registration = str(health_insurance_regime_obj.id)
-        period_obj3.health_insurance_regime = health_insurance_regime_obj
-        period_obj3.save()
-
-        period_obj4.start_or_restart_date = pensioner_regime_start_date
-        period_obj4.indicator_of_the_type_of_registration = str(pensioner_regime_obj.id)
-        period_obj4.pensioner_regime = pensioner_regime_obj
-        period_obj4.save()
-
-        establishment_obj.subsidiary = subsidiary_obj
-        establishment_obj.ruc_own = subsidiary_obj.ruc
-        establishment_obj.save()
-
-        if financial_system_entity != '':
-            financial_system_entity_obj = FinancialSystemEntity.objects.get(id=financial_system_entity)
-            if payment_account_data_obj:
-                payment_account_data_obj.financial_system_entity = financial_system_entity_obj
-                payment_account_data_obj.account_number_where_the_remuneration_is_paid = account_number_where_the_remuneration_is_paid
-            else:
-                payment_account_data_obj = PaymentAccountData(
-                    worker=worker_obj,
-                    financial_system_entity=financial_system_entity_obj,
-                    account_number_where_the_remuneration_is_paid=account_number_where_the_remuneration_is_paid,
-                )
-            payment_account_data_obj.save()
-
-        return JsonResponse({
-            'success': True,
-            # 'form': t.render(c),
-        }, status=HTTPStatus.OK)
+        try:
+            worker = Worker.objects.select_related('employee').get(id=int(request.POST.get('worker') or 0))
+        except (Worker.DoesNotExist, ValueError):
+            return _worker_error('El trabajador no existe.')
+        try:
+            with transaction.atomic():
+                worker, error = apply_worker_data(worker.employee, request.POST, worker)
+                if error:
+                    raise ValueError(error)
+        except ValueError as exc:
+            return _worker_error(str(exc))
+        return JsonResponse({'success': True}, status=HTTPStatus.OK)
+    return _worker_error('Peticion incorrecta')
 
 
 def get_subsidiary(request):

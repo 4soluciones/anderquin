@@ -1,367 +1,327 @@
 {% extends 'home.html' %}
 
-{% block title %}
-    Listado de Guias
-{% endblock title %}
+{% block title %}Picking de carga{% endblock title %}
 
 {% block body %}
-
-    <div class="container-fluid">
-        <div class="card p-2 bg-light">
-            <div class="row">
-                <div class="col-lg-2 pt-3 ml-3">
+<div class="container-fluid py-2 roboto-condensed-regular picking-page" style="background-color: #e8f4f8; min-height: 100vh;">
+    <div class="card border-0 shadow-lg mb-3 overflow-hidden" style="border-radius: 15px;">
+        <div class="card-header py-3" style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%);">
+            <div class="d-flex flex-wrap align-items-center justify-content-between">
+                <div>
+                    <h3 class="text-white mb-0 font-weight-bold">
+                        <i class="fas fa-boxes mr-2"></i> PICKING DE CARGA
+                    </h3>
+                    <p class="mb-0 mt-1" style="color: rgba(255,255,255,0.82);">
+                        Agrupe guías emitidas del mismo vehículo, transportista, conductor y almacén
+                        {% if subsidiary %} · {{ subsidiary.name }}{% endif %}
+                    </p>
                 </div>
-                <div class="col-lg-8 text-center pt-2">
-                    <h2 class="font-weight-bold roboto-condensed-regular"> LISTADO DE GUIAS DE REMISIÓN</h2>
-                </div>
+                <a href="{% url 'comercial:new_guide' %}" class="btn btn-light btn-sm border-2 rounded-pill mt-2 mt-md-0">
+                    <i class="fas fa-dolly"></i> Emitir guía
+                </a>
             </div>
+        </div>
+    </div>
 
-            <div class="card-body p-2 roboto-condensed-regular">
-                <ul class="nav nav-tabs" id="multi-tab" role="tablist">
-                    <li class="nav-item">
-                        <a class="nav-link active" id="purchase-list-tab" data-toggle="pill"
-                           href="#purchase-without-bill" role="tab" aria-controls="purchase-without-bill"
-                           aria-selected="true">SIN ASIGNAR</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" id="picking-tab" data-toggle="pill"
-                           href="#picking-with-guide" role="tab" aria-controls="picking-with-guide"
-                           aria-selected="false">ASIGNADAS</a>
-                    </li>
-                </ul>
+    <div class="row mb-3">
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="picking-kpi">
+                <span>Guías por cargar</span>
+                <strong id="pending-count">{{ pending_count }}</strong>
+                <small>{{ pending_weight }} kg pendientes</small>
             </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="picking-kpi">
+                <span>Seleccionadas</span>
+                <strong id="selected-count">0</strong>
+                <small>Mismo transporte para un solo picking</small>
+            </div>
+        </div>
+        <div class="col-12 col-lg-4 mb-2">
+            <div class="picking-kpi">
+                <span>Peso acumulado</span>
+                <strong><span id="weight_total">0.00</span> kg</strong>
+                <small>Suma de las guías marcadas</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-lg overflow-hidden" style="border-radius: 15px;">
+        <div class="card-body p-0" style="background-color: #e3f2fd;">
+            <ul class="nav nav-pills picking-pills p-2" id="multi-tab" role="tablist">
+                <li class="nav-item flex-fill text-center">
+                    <a class="nav-link active font-weight-bold py-3" id="purchase-list-tab" data-toggle="pill"
+                       href="#purchase-without-bill" role="tab" aria-controls="purchase-without-bill" aria-selected="true">
+                        <i class="fas fa-clock mr-2"></i> SIN ASIGNAR
+                    </a>
+                </li>
+                <li class="nav-item flex-fill text-center">
+                    <a class="nav-link font-weight-bold py-3" id="picking-tab" data-toggle="pill"
+                       href="#picking-with-guide" role="tab" aria-controls="picking-with-guide" aria-selected="false">
+                        <i class="fas fa-truck-loading mr-2"></i> PICKING GENERADOS
+                    </a>
+                </li>
+            </ul>
 
             <div class="tab-content" id="multi-tabContent">
-                <div class="tab-pane active" id="purchase-without-bill" role="tabpanel"
-                     aria-labelledby="purchase-list-tab">
-                    <div class="card-body pt-2 pb-0">
-                        <div class="row p-2">
-                            <div class="col-sm-2">
-                                <button type="button"
-                                        class="btn font-weight-light text-white font-italic generate-picking"
-                                        style="background-color: #3e6787">
-                                    Generar Picking
-                                </button>
+                <div class="tab-pane fade show active" id="purchase-without-bill" role="tabpanel" aria-labelledby="purchase-list-tab">
+                    <div class="p-2 p-md-3">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+                            <div class="input-group picking-search mb-2 mb-md-0" style="max-width: 360px;">
+                                <div class="input-group-prepend">
+                                    <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-primary"></i></span>
+                                </div>
+                                <input type="search" id="guide-search" class="form-control border-left-0"
+                                       placeholder="Buscar cliente, guía, placa o producto">
                             </div>
-                            <div class="col-sm-2 text-right">
-                                <label class="font-weight-bold text-center mb-0 mt-1"
-                                       for="weight_total">PESO ACUMULADO:</label>
-                            </div>
-                            <div class="col-sm-1 text-center">
-                                <h4 class="roboto-condensed-regular font-weight-bold" id="weight_total">0</h4>
-                            </div>
-                            <div class="col-sm-1 text-left">
-                                <h4 class="roboto-condensed-regular font-weight-bold">KG</h4>
-                            </div>
+                            <button type="button" class="btn btn-primary font-weight-bold shadow-sm btn-sales-rounded generate-picking">
+                                <i class="fas fa-boxes mr-1"></i> Generar picking
+                            </button>
                         </div>
-                    </div>
-                    <div id="file-list-grid">
-                        <div id="client-grid-list ">{% include "comercial/unassigned_guides_list.html" %}</div>
+                        <div id="file-list-grid">
+                            {% include "comercial/unassigned_guides_list.html" %}
+                        </div>
                     </div>
                 </div>
 
-                <div class="tab-pane fade" id="picking-with-guide" role="tabpanel"
-                     aria-labelledby="picking-tab">
-                    <div class="card-body p-2">
-                        <div class="container">
-                            <div class="text-center">
-                                <h4 class="font-weight-bold roboto-condensed-light">PICKING DE TRANSPORTE</h4>
-                            </div>
+                <div class="tab-pane fade" id="picking-with-guide" role="tabpanel" aria-labelledby="picking-tab">
+                    <div class="p-2 p-md-3">
+                        <div id="loader-bill" style="display: none;" class="text-center py-5">
+                            <div class="spinner-border mb-3" role="status" style="width: 3rem; height: 3rem; color: #1565c0;"></div>
+                            <div class="font-weight-bold" style="color: #0d47a1;">Cargando picking...</div>
                         </div>
-                        <div class="row mb-1 mt-0">
-                            <div class="col-lg-12">
-                                <div class="loader-container col-auto" id="loader-bill"
-                                     style="display: none;
-                                             opacity: 1.5;
-                                             width: 100%;
-                                             padding-top: 3em;">
-                                    <div class="loader"></div>
-                                </div>
-                                <div id="picking-guides-grid"></div>
-                            </div>
-                        </div>
+                        <div id="picking-guides-grid"></div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+</div>
 
+<div class="modal fade" id="modal-picking-create" tabindex="-1" role="dialog"
+     data-backdrop="static" data-keyboard="false" aria-hidden="true"></div>
 
-
-    <div class="modal fade" id="modal-picking-create" tabindex="-1" role="dialog"
-         data-backdrop="static" data-keyboard="false" aria-labelledby="ModalHelpTitle"
-         aria-hidden="true"></div>
-
-    <style>
-
-        .loader {
-            width: 100px;
-            height: 70px;
-            margin: 40px auto;
-        }
-
-        .input-icon {
-            position: relative;
-        }
-
-        .input-icon > i {
-        {#content: "$";#} position: absolute;
-            display: block;
-            transform: translate(0, -50%);
-            top: 50%;
-            pointer-events: none;
-            width: 25px;
-            text-align: center;
-            font-style: normal;
-        }
-
-        .input-icon > input {
-            padding-left: 25px;
-            padding-right: 8px;
-        }
-
-        .input-icon-right > i {
-            right: 0;
-        }
-
-        .input-icon-right > input {
-            padding-left: 0;
-            padding-right: 25px;
-            text-align: right;
-        }
-
-    </style>
-
+<style>
+    .picking-page .picking-kpi {
+        background: #fff;
+        border-radius: 15px;
+        box-shadow: 0 4px 14px rgba(13, 71, 161, 0.08);
+        padding: 0.9rem 1.1rem;
+        height: 100%;
+    }
+    .picking-page .picking-kpi span {
+        display: block;
+        color: #1565c0;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .picking-page .picking-kpi strong {
+        display: block;
+        color: #0d47a1;
+        font-size: 1.45rem;
+        line-height: 1.2;
+    }
+    .picking-page .picking-kpi small { color: #5b6673; }
+    .picking-page .picking-pills .nav-link {
+        border-radius: 12px;
+        color: #1565c0;
+    }
+    .picking-page .picking-pills .nav-link:hover {
+        background: rgba(255, 255, 255, 0.55);
+        color: #0d47a1;
+    }
+    .picking-page .picking-pills .nav-link.active {
+        background: linear-gradient(180deg, #ffffff 0%, #e3f2fd 100%);
+        color: #0d47a1;
+        box-shadow: 0 4px 6px rgba(13, 71, 161, 0.08);
+    }
+    .picking-page .picking-search .form-control,
+    .picking-page .picking-search .input-group-text {
+        border-color: #bbdefb;
+        border-radius: 12px;
+    }
+    .picking-page .picking-search .input-group-text { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .picking-page .picking-search .form-control { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .picking-page .form-control:focus {
+        box-shadow: 0 0 0 0.2rem rgba(30, 58, 95, 0.25);
+        border-color: #1e3a5f;
+    }
+</style>
 {% endblock body %}
 
-
 {% block extrajs %}
+<script type="text/javascript">
+    function ajaxErrorMessage(jqXHR, fallback) {
+        if (jqXHR && jqXHR.responseJSON) {
+            return jqXHR.responseJSON.error || jqXHR.responseJSON.message || fallback;
+        }
+        return fallback;
+    }
 
-    <script type="text/javascript">
-
-        loader = '<div class="container">' +
-            '<div class="row">' +
-            '<div class="col-md-12">' +
-            '<div class="loader">' +
-            '<p><strong>Cargando..</strong></p>' +
-            '<div class="loader-inner"></div>' +
-            '<div class="loader-inner"></div>' +
-            '<div class="loader-inner"></div>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>';
-
-        $(document).on('click', '#picking-tab', function () {
-
-            $('#purchase-list-with-bill').empty();
-            $('#loader-bill').html(loader).show()
-            $.ajax({
-                url: '/comercial/get_picking_with_guide/',
-                dataType: 'json',
-                type: 'GET',
-                data: {},
-                success: function (response) {
-                    if (response) {
-                        $('#picking-guides-grid').html(response['grid']);
-                    } else {
-                        toastr.error('No se encontraron compras registradas.', '¡Mensaje!');
-                    }
-                    $('#loader-bill').hide();
-                },
-                fail: function (response) {
-                    toastr.error('Error en la peticion, Contactar con Sistemas', '¡Mensaje!');
-                    $('#loader-bill').hide();
-                }
-            });
+    function updateWeightTotal() {
+        var totalWeight = 0;
+        var selected = 0;
+        $('#body-guides').find('tr.guide-main td.item-check input.check-guide:checked').each(function () {
+            var row = $(this).closest('tr');
+            totalWeight += parseFloat(row.find('td.item-weight').attr('weight')) || 0;
+            selected += 1;
         });
+        $('#weight_total').text(totalWeight.toFixed(2));
+        $('#selected-count').text(selected);
+    }
 
-        $(document).on('click', '.generate-picking', function () {
-            const tbody = $('#body-finances');
-            const guidesID = [];
-            const firstValues = {
-                vehicle: null,
-                modality: null,
-                carrier: null,
-                driver: null
-            };
-            let error = false;
+    function refreshPendingCount() {
+        $('#pending-count').text($('#body-guides tr.guide-main').length);
+        updateWeightTotal();
+    }
 
-            const rows = tbody.find('tr td.item-check input.check-guide:checked');
-
-            rows.each(function () {
-                const _tr = $(this).closest('tr');
-                const guideID = parseInt(_tr.attr('pk'));
-                const values = {
-                    vehicle: _tr.attr('vehicle'),
-                    modality: _tr.attr('modality'),
-                    carrier: _tr.attr('carrier'),
-                    driver: _tr.attr('driver'),
-                    store: _tr.attr('store')
-                };
-
-                if (firstValues.vehicle === null) {
-                    Object.assign(firstValues, values);
-                } else {
-                    for (let key in values) {
-                        if (values[key] !== firstValues[key]) {
-                            error = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (error) return false;
-                guidesID.push(guideID);
-            });
-
-            if (error) {
-                toastr.warning('Las guías seleccionadas deben tener el mismo vehículo, modalidad, transportista y conductor.', 'Mensaje');
-                return;
+    $(document).on('click', '#picking-tab', function () {
+        $('#loader-bill').show();
+        $('#picking-guides-grid').empty();
+        $.ajax({
+            url: '/comercial/get_picking_with_guide/',
+            dataType: 'json',
+            type: 'GET',
+            success: function (response) {
+                $('#picking-guides-grid').html(response && response.grid ? response.grid : '');
+                $('#loader-bill').hide();
+            },
+            error: function (jqXHR) {
+                toastr.error(ajaxErrorMessage(jqXHR, 'No se pudo cargar los picking.'), 'Mensaje');
+                $('#loader-bill').hide();
             }
+        });
+    });
 
-            if (guidesID.length > 0) {
-                $.ajax({
-                    url: '/comercial/modal_picking_create/',
-                    dataType: 'json',
-                    type: 'GET',
-                    data: {
-                        vehicleID: firstValues.vehicle,
-                        modality: firstValues.modality,
-                        carrierID: firstValues.carrier,
-                        driverID: firstValues.driver,
-                        storeID: firstValues.store,
-                        guides: JSON.stringify(guidesID)
-                    },
-                    success: function (response) {
-                        $('#modal-picking-create').html(response.form);
-                        $('#modal-picking-create').modal('show');
-                    },
-                    fail: function () {
-                        toastr.error('Error en la petición', '¡Mensaje!');
+    $(document).on('click', '.generate-picking', function () {
+        var guidesID = [];
+        var firstValues = {vehicle: null, modality: null, carrier: null, driver: null, store: null};
+        var mismatch = false;
+        var rows = $('#body-guides').find('tr.guide-main td.item-check input.check-guide:checked');
+
+        if (!rows.length) {
+            toastr.warning('Seleccione al menos una guía.', 'Mensaje');
+            return;
+        }
+
+        rows.each(function () {
+            var row = $(this).closest('tr');
+            var values = {
+                vehicle: row.attr('vehicle') || '',
+                modality: row.attr('modality') || '',
+                carrier: row.attr('carrier') || '',
+                driver: row.attr('driver') || '',
+                store: row.attr('store') || ''
+            };
+            if (firstValues.vehicle === null) {
+                firstValues = values;
+            } else {
+                $.each(values, function (key, value) {
+                    if (value !== firstValues[key]) {
+                        mismatch = true;
                     }
                 });
             }
+            if (mismatch) {
+                return false;
+            }
+            guidesID.push(parseInt(row.attr('pk'), 10));
         });
 
-        $(document).on('change', 'input.check-guide', function () {
-            updateWeightTotal();
-        });
-
-        function updateWeightTotal() {
-            let totalWeight = 0;
-
-            $('#body-finances').find('tr td.item-check input.check-guide:checked').each(function () {
-                let _tr = $(this).closest('tr');
-                let productWeight = parseFloat(_tr.find('td.item-weight').attr('weight')) || 0;
-                totalWeight += productWeight;
-            });
-
-            $('#weight_total').text(totalWeight.toFixed(2));
+        if (mismatch) {
+            toastr.warning('Las guías seleccionadas deben tener el mismo vehículo, modalidad, transportista, conductor y almacén.', 'Mensaje');
+            return;
+        }
+        if (!firstValues.vehicle || !firstValues.carrier || !firstValues.driver || !firstValues.store) {
+            toastr.warning('Cada guía debe tener vehículo, transportista, conductor y almacén.', 'Mensaje');
+            return;
         }
 
-
-        $(document).on('click', '.btn-show-guides', function (e) {
-            let _picking_id = $(this).attr("pk");
-            let _table = $(this).closest('tbody').find('tr[pk="' + _picking_id + '"].show-detail').find('td.table-details-guide');
-            let _icon = $(this).find('i.see-icon')
-
-            if (_icon.hasClass("fas fa-sort-down fa-xs")) {
-                _icon.removeClass('fas fa-sort-down fa-xs');
-                _icon.addClass('fas fa-sort-up fa-xs')
-
-                openDetail(_picking_id, _table)
-            } else {
-                _icon.removeClass('fas fa-sort-up fa-xs');
-                _icon.addClass('fas fa-sort-down fa-xs');
-
-                closeDetail(_table)
+        $.ajax({
+            url: '/comercial/modal_picking_create/',
+            dataType: 'json',
+            type: 'GET',
+            data: {
+                vehicleID: firstValues.vehicle,
+                modality: firstValues.modality,
+                carrierID: firstValues.carrier,
+                driverID: firstValues.driver,
+                storeID: firstValues.store,
+                guides: JSON.stringify(guidesID)
+            },
+            success: function (response) {
+                if (!response || !response.form) {
+                    toastr.warning((response && response.message) || 'No se pudo abrir el picking.', 'Mensaje');
+                    return;
+                }
+                $('#modal-picking-create').html(response.form);
+                $('#modal-picking-create').modal('show');
+            },
+            error: function (jqXHR) {
+                toastr.error(ajaxErrorMessage(jqXHR, 'Error en la petición'), 'Mensaje');
             }
         });
+    });
 
-        function openDetail(_picking_id, _table) {
+    $(document).on('change', '#check-all-guides', function () {
+        var checked = $(this).is(':checked');
+        $('#body-guides tr.guide-main:visible .check-guide').prop('checked', checked);
+        updateWeightTotal();
+    });
+
+    $(document).on('change', 'input.check-guide', function () {
+        var total = $('#body-guides tr.guide-main:visible .check-guide').length;
+        var marked = $('#body-guides tr.guide-main:visible .check-guide:checked').length;
+        $('#check-all-guides').prop('checked', total > 0 && total === marked);
+        updateWeightTotal();
+    });
+
+    $('#guide-search').on('input', function () {
+        var query = $(this).val().toLowerCase().trim();
+        $('#body-guides tr.guide-main').each(function () {
+            var id = $(this).attr('pk');
+            var extra = $('#body-guides tr.guide-detail[data-guide="' + id + '"]').text();
+            var visible = !query || (($(this).text() + ' ' + extra).toLowerCase().indexOf(query) >= 0);
+            $(this).toggle(visible);
+            $('#body-guides tr.guide-detail[data-guide="' + id + '"]').toggle(visible);
+        });
+        var hasGuides = $('#body-guides tr.guide-main').length > 0;
+        $('#guide-empty-search').toggle(hasGuides && $('#body-guides tr.guide-main:visible').length === 0);
+    });
+
+    $(document).on('click', '.btn-show-guides', function () {
+        var pickingId = $(this).attr('pk');
+        var detailRow = $(this).closest('tbody').find('tr.show-detail[pk="' + pickingId + '"]');
+        var cell = detailRow.find('td.table-details-guide');
+        var icon = $(this).find('i.see-icon');
+
+        if (icon.hasClass('fa-eye')) {
+            icon.removeClass('fa-eye').addClass('fa-eye-slash');
             $.ajax({
                 url: '/comercial/get_guide/',
-                async: true,
                 dataType: 'json',
                 type: 'GET',
                 cache: false,
-                data: {'picking': _picking_id},
-                contentType: 'application/json;charset=UTF-8',
-                headers: {"X-CSRFToken": ' {{ csrf_token }}'},
-                success: function (response, textStatus, xhr) {
+                data: {picking: pickingId},
+                success: function (response) {
                     if (response.success) {
-                        _table.html(response.grid);
-                        _table.parent('tr').slideDown("fast");
+                        cell.html(response.grid);
+                        detailRow.show();
                     } else {
-                        toastr.error(response.message, 'ERROR');
+                        toastr.error(response.message || 'No se pudieron cargar las guías.', 'ERROR');
                     }
+                },
+                error: function () {
+                    toastr.error('No se pudieron cargar las guías del picking.', 'ERROR');
                 }
             });
+        } else {
+            icon.removeClass('fa-eye-slash').addClass('fa-eye');
+            detailRow.hide();
         }
-
-        function closeDetail($td) {
-            $td.parent('tr').slideUp("fast");
-        }
-
-        // Manejar el botón de destino de mercadería de reserva
-        $(document).on('click', '.btn-reserve-destination', function() {
-            const button = $(this);
-            const product = button.data('product');
-            const batch = button.data('batch');
-            const quantity = button.data('quantity');
-            const weight = button.data('weight');
-            const unit = button.data('unit');
-            
-            // Mostrar información del producto en el modal
-            $('#product-info').html(`
-                <div class="row">
-                    <div class="col-md-6">
-                        <strong>Producto:</strong> ${product}<br>
-                        <strong>Lote:</strong> ${batch}
-                    </div>
-                    <div class="col-md-6">
-                        <strong>Cantidad:</strong> ${quantity} ${unit}<br>
-                        <strong>Peso:</strong> ${weight} Kg
-                    </div>
-                </div>
-            `);
-            
-            // Establecer fecha actual por defecto
-            const today = new Date().toISOString().split('T')[0];
-            $('#destination-date').val(today);
-            
-            // Mostrar el modal
-            $('#modal-reserve-destination').modal('show');
-        });
-
-        // Guardar destino de mercadería
-        $('#btn-save-destination').click(function() {
-            const form = $('#reserve-destination-form');
-            const formData = new FormData(form[0]);
-            
-            // Validar campos requeridos
-            if (!formData.get('destination_type') || !formData.get('destination_date')) {
-                toastr.error('Debe completar todos los campos requeridos', 'Error');
-                return;
-            }
-            
-            // Aquí puedes agregar la lógica para guardar el destino
-            // Por ahora solo mostramos un mensaje de éxito
-            toastr.success('Destino de la mercadería registrado correctamente', 'Éxito');
-            
-            // Cerrar el modal
-            $('#modal-reserve-destination').modal('hide');
-            
-            // Limpiar el formulario
-            form[0].reset();
-        });
-
-        // Limpiar formulario cuando se cierre el modal
-        $('#modal-reserve-destination').on('hidden.bs.modal', function() {
-            $('#reserve-destination-form')[0].reset();
-        });
-
-    </script>
-
+    });
+</script>
 {% endblock extrajs %}

@@ -1,22 +1,26 @@
 {% load operations %}
-<table class="table table-sm table-striped table-bordered roboto-condensed-regular table-details m-0">
+<table class="table table-sm table-bordered mb-0 bg-white">
     <thead>
-    <tr class="text-center bg-dark text-white m-0 p-0 text-uppercase">
-        <td class="text-center" style="width: 5%">Guia</td>
-        <td class="text-center" style="width: 5%">Fecha Guia</td>
-        <td class="text-center" style="width: 35%">Producto</td>
-        <td class="text-center" style="width: 5%">Cantidad</td>
-        <td class="text-center" style="width: 10%">Tipo Unidad</td>>
+    <tr class="text-center text-uppercase small" style="background: #e3f2fd; color: #0d47a1;">
+        <th>Guía</th>
+        <th>Fecha</th>
+        <th class="text-left">Producto</th>
+        <th>Cantidad</th>
+        <th>Unidad</th>
     </tr>
     </thead>
     <tbody>
     {% for p in picking_guide_set %}
-        <tr class="col-form-label bg-secondary text-white p-0 m-0" pk="{{ p.id }}">
-            <td class="text-center">{{ p.guide.serial }} - {{ p.guide.correlative }}</td>
-            <td class="text-center">{{ p.guide.date_issue|date:'Y-m-d' }}</td>
-            <td class="text-center">{{ p.guide_detail.product.name }}</td>
-            <td class="text-center">{{ p.guide_detail.quantity|replace_round }}</td>
-            <td class="text-center">{{ p.guide_detail.unit.name }}</td>
+        <tr>
+            <td class="text-center">{% if p.guide %}{{ p.guide.serial }}-{{ p.guide.correlative }}{% else %}—{% endif %}</td>
+            <td class="text-center">{% if p.guide %}{{ p.guide.date_issue|date:'d/m/Y' }}{% else %}—{% endif %}</td>
+            <td>{% if p.guide_detail and p.guide_detail.product %}{{ p.guide_detail.product.name }}{% else %}—{% endif %}</td>
+            <td class="text-center">{% if p.guide_detail %}{{ p.guide_detail.quantity|replace_round }}{% else %}—{% endif %}</td>
+            <td class="text-center">{% if p.guide_detail and p.guide_detail.unit %}{{ p.guide_detail.unit.name }}{% else %}—{% endif %}</td>
+        </tr>
+    {% empty %}
+        <tr>
+            <td colspan="5" class="text-center text-muted py-3">Este picking no tiene guías asociadas.</td>
         </tr>
     {% endfor %}
     </tbody>

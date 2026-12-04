@@ -3,28 +3,35 @@
     <div class="card-body p-2 p-md-3 bg-light">
         <div class="card border-0 shadow-sm overflow-hidden mb-0" style="border-radius: 12px; background-color: #fff;">
         <div class="table-responsive">
-            <table id="client-data-grid" class="table table-hover table-bordered align-content-center w-100 roboto-condensed-regular mb-0">
+            <table id="client-data-grid" class="table table-hover table-bordered align-content-center roboto-condensed-regular mb-0">
+                <colgroup>
+                    <col style="width: 52px;">
+                    <col style="width: 12%;">
+                    <col style="width: 13%;">
+                    <col style="width: 92px;">
+                    <col>
+                    <col style="width: 10%;">
+                    <col style="width: 6%;">
+                </colgroup>
                 <thead>
-                <tr class="text-center text-uppercase thead-light">
-                    <th class="align-middle" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 3%;">
+                <tr class="text-center text-uppercase">
+                    <th class="align-middle contract-th">
                         <i class="fas fa-cog"></i>
                     </th>
-                    <th class="align-middle d-none d-md-table-cell" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 15%;">
+                    <th class="align-middle contract-th">
                         <i class="fas fa-file-contract mr-1"></i>Nº de contrato
                     </th>
-                    <th class="align-middle" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 20%;">
+                    <th class="align-middle contract-th">
                         <i class="fas fa-user mr-1"></i>Cliente
                     </th>
-                    <th class="align-middle d-none d-lg-table-cell" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 5%;">
-                        <i class="fas fa-calendar mr-1"></i>Fecha
-                    </th>
-                    <th class="align-middle" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 42%;">
+                    <th class="align-middle contract-th col-date">Fecha</th>
+                    <th class="align-middle contract-th">
                         <i class="fas fa-calendar-check mr-1"></i>Fechas de Entrega
                     </th>
-                    <th class="align-middle d-none d-md-table-cell" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 5%;">
+                    <th class="align-middle contract-th">
                         <i class="fas fa-info-circle mr-1"></i>Estado
                     </th>
-                    <th class="align-middle d-none d-xl-table-cell" style="font-size: 0.875rem; font-weight: 600; color: #495057; background-color: #f8f9fa; width: 10%;">
+                    <th class="align-middle contract-th">
                         <i class="fas fa-comment mr-1"></i>Observaciones
                     </th>
                 </tr>
@@ -32,25 +39,21 @@
                 <tbody style="font-size: 0.875rem;">
                 {% for c in contract_dict %}
                     <tr class="text-center" pk="{{ c.id }}">
-                        <td class="align-middle" style="width: 3%;" >
+                        <td class="align-middle">
                             <button class="btn btn-sm btn-outline-primary btn-edit-contract" pk="{{ c.id }}" title="Editar contrato" style="border-radius: 50%; width: 32px; height: 32px; padding: 0;">
                                 <i class="fas fa-edit" style="font-size: 0.75rem;"></i>
                             </button>
                         </td>
-                        <td class="align-middle d-none d-md-table-cell" style="width: 15%;">
+                        <td class="align-middle">
                             <span class="font-weight-bold" style="color: #495057; font-size: 0.85rem;">{{ c.contract_number }}</span>
                         </td>
-                        <td class="align-middle text-left" style="width: 20%;">
-                            <div class="d-md-none mb-1">
-                                <span class="font-weight-bold text-dark" style="font-size: 0.85rem;">{{ c.contract_number }}</span>
-                                <span class="text-muted small ml-2">{{ c.register_date|date:'d-m-Y' }}</span>
-                            </div>
-                            <div class="text-dark font-weight-normal" style="color: #495057;">{{ c.client }}</div>
+                        <td class="align-middle text-left col-client">
+                            <div class="text-dark font-weight-normal client-name" title="{{ c.client }}">{{ c.client }}</div>
                         </td>
-                        <td class="align-middle d-none d-lg-table-cell" style="width: 5%;">
-                            <span class="text-muted">{{ c.register_date|date:'d-m-Y' }}</span>
+                        <td class="align-middle col-date">
+                            <span class="text-muted text-nowrap">{{ c.register_date|date:'d-m-Y' }}</span>
                         </td>
-                        <td class="align-middle" style="width: 42%;">
+                        <td class="align-middle col-delivery">
                             <div id="accordion-{{ c.id }}">
                                 <div class="card border-light shadow-sm">
                                     <div class="card-header bg-light p-2" id="heading-{{ c.id }}">
@@ -192,20 +195,29 @@
                             </div>
 
                         </td>
-                        <td class="align-middle d-none d-md-table-cell" style="width: 5%;">
-                            {% if c.status == 'PENDIENTE' %}
-                                <span class="badge badge-warning">{{ c.status }}</span>
-                            {% elif c.status == 'COMPLETADO' %}
-                                <span class="badge badge-success">{{ c.status }}</span>
-                            {% elif c.status == 'SUSPENDIDO' %}
-                                <span class="badge badge-secondary">{{ c.status }}</span>
-                            {% elif c.status == 'ANULADO' %}
-                                <span class="badge badge-danger">{{ c.status }}</span>
+                        <td class="align-middle col-status">
+                            {% if can_change_contract_status %}
+                                <select class="form-control form-control-sm contract-status-select"
+                                        data-pk="{{ c.id }}" data-current="{{ c.status_code }}">
+                                    {% for code, label in status_choices %}
+                                        <option value="{{ code }}" {% if c.status_code == code %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
                             {% else %}
-                                <span class="badge badge-info">{{ c.status }}</span>
+                                {% if c.status_code == 'P' %}
+                                    <span class="badge badge-warning">{{ c.status }}</span>
+                                {% elif c.status_code == 'C' %}
+                                    <span class="badge badge-success">{{ c.status }}</span>
+                                {% elif c.status_code == 'S' %}
+                                    <span class="badge badge-secondary">{{ c.status }}</span>
+                                {% elif c.status_code == 'A' %}
+                                    <span class="badge badge-danger">{{ c.status }}</span>
+                                {% else %}
+                                    <span class="badge badge-info">{{ c.status }}</span>
+                                {% endif %}
                             {% endif %}
                         </td>
-                        <td class="align-middle d-none d-xl-table-cell" style="width: 10%;">
+                        <td class="align-middle">
                             <span class="text-muted small">{{ c.observation|default_if_none:'-'|upper|truncatewords:10 }}</span>
                         </td>
                     </tr>
@@ -217,16 +229,51 @@
     </div>
 
     <style>
+        #client-data-grid {
+            min-width: 1080px;
+            table-layout: fixed;
+            width: 100%;
+        }
+        #client-data-grid .contract-th {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #0d47a1;
+            background: #e3f2fd;
+            border-color: #bbdefb;
+        }
+        #client-data-grid .col-actions { width: 52px; }
+        #client-data-grid .col-number { width: 12%; }
+        #client-data-grid .col-client { width: 13%; }
+        #client-data-grid .col-date {
+            width: 92px;
+            max-width: 92px;
+            white-space: nowrap;
+            padding-left: 0.35rem;
+            padding-right: 0.35rem;
+        }
+        #client-data-grid .col-delivery { width: auto; }
+        #client-data-grid .col-status { width: 10%; min-width: 132px; }
+        #client-data-grid .col-observation { width: 6%; }
+        #client-data-grid td.col-client .client-name {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #client-data-grid td,
+        #client-data-grid th {
+            border-color: #bbdefb !important;
+        }
+        .table-responsive {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
         @media (max-width: 768px) {
             #client-data-grid {
                 font-size: 0.8rem;
             }
             .product-list .badge {
                 font-size: 0.7rem;
-            }
-            .table-responsive {
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
             }
         }
         @media (max-width: 576px) {

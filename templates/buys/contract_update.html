@@ -6,8 +6,8 @@
         <div id="modal-loader" class="overlay" style="display: none">
             <i class="fas fa-3x fa-sync fa-spin"></i>
         </div>
-        <div class="modal-header bg-warning text-dark">
-            <h5 class="modal-title font-weight-bold roboto-condensed-regular">
+        <div class="modal-header contract-modal-header">
+            <h5 class="modal-title font-weight-bold mb-0">
                 <i class="fas fa-edit mr-2"></i>EDITAR CONTRATO: {{ contract_obj.contract_number }}
             </h5>
             <button type="button" class="close" data-dismiss="modal" aria-label="Close">
@@ -22,7 +22,7 @@
                         <div class="row">
                             <div class="col-lg-12">
                                 <div class="row p-1">
-                                    <div class="col-6">
+                                    <div class="col-12 col-md-6 mb-2 mb-md-0">
                                         <input type="hidden"
                                                value="{{ contract_obj.id }}"
                                                id="contract_id"
@@ -49,9 +49,8 @@
                                                id="client_id_update"
                                                name="client">
                                     </div>
-                                    <div class="col-lg-6">
-                                        <label class="font-weight-light"
-                                               for="number_contract">Nº de Contrato:</label>
+                                    <div class="col-12 col-md-6">
+                                        <label class="font-weight-light" for="number_contract_update">Nº de Contrato:</label>
                                         <div class="input-group">
                                             <div class="input-group-prepend">
                                             <span class="input-group-text">
@@ -66,7 +65,7 @@
                                     </div>
                                 </div>
                                 <div class="row p-1">
-                                    <div class="col-lg-3">
+                                    <div class="col-12 col-md-6 col-lg-3 mb-2 mb-lg-0">
                                         <label class="font-weight-light" for="register_date">Fecha de
                                             registro</label>
                                         <input type="date" class="form-control form-control-sm"
@@ -74,7 +73,7 @@
                                                name="register_date_update" required
                                                value="{{ contract_obj.register_date|date:'Y-m-d' }}">
                                     </div>
-                                    <div class="col-sm-3 col-md-3 col-lg-3">
+                                    <div class="col-12 col-md-6 col-lg-3 mb-2 mb-lg-0">
                                         <label for="user_id_update">Vendedor:</label>
                                         <select id="user_id_update" name="user_update" required
                                                 class="form-control form-control-sm">
@@ -88,7 +87,23 @@
                                             {% endfor %}
                                         </select>
                                     </div>
-                                    <div class="col-sm-6 col-md-6 col-lg-6">
+                                    <div class="col-12 col-md-6 col-lg-3 mb-2 mb-lg-0">
+                                        <label for="contract_status_update">Estado:</label>
+                                        {% if can_change_contract_status %}
+                                            <select id="contract_status_update"
+                                                    class="form-control form-control-sm contract-status-select"
+                                                    data-pk="{{ contract_obj.id }}"
+                                                    data-current="{{ contract_obj.status }}">
+                                                {% for code, label in status_choices %}
+                                                    <option value="{{ code }}" {% if contract_obj.status == code %}selected{% endif %}>{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        {% else %}
+                                            <input type="text" class="form-control form-control-sm font-weight-bold"
+                                                   value="{{ contract_obj.get_status_display }}" readonly>
+                                        {% endif %}
+                                    </div>
+                                    <div class="col-12 col-md-6 col-lg-3">
                                         <label for="observations_update" class="">Observaciones:</label>
                                         <input type="text" class="form-control form-control-sm" id="observations_update"
                                                name="observations_update"
@@ -98,9 +113,9 @@
                                 </div>
                                 <div class="row p-1 mb-2">
                                     <div class="col-12">
-                                        <div class="card border-primary shadow-sm">
-                                            <div class="card-header bg-primary text-white py-1">
-                                                <h6 class="mb-0 font-weight-bold roboto-condensed-light text-white" style="font-size: 0.9rem;">
+                                        <div class="card shadow-sm contract-section-card">
+                                            <div class="card-header contract-section-header py-2">
+                                                <h6 class="mb-0 font-weight-bold" style="font-size: 0.9rem;">
                                                     <i class="fas fa-boxes mr-1"></i>PRODUCTOS Y ENTREGAS
                                                 </h6>
                                             </div>
@@ -112,7 +127,7 @@
                                                         </label>
                                                         <div class="input-group input-group-sm">
                                                             <div class="input-group-prepend">
-                                                                <span class="input-group-text bg-primary text-white">
+                                                                <span class="input-group-text">
                                                                     <i class="fas fa-hashtag"></i>
                                                                 </span>
                                                             </div>
@@ -186,7 +201,7 @@
                                                             </td>
                                                             <td class="align-middle py-1">
                                                                 <button type="button" onclick="addProductHeaderUpdate()"
-                                                                        class="btn btn-outline-success btn-sm rounded-pill" style="padding: 0.15rem 0.5rem;">
+                                                                        class="btn btn-outline-success btn-sm" style="padding: 0.15rem 0.5rem; border-radius: 12px;">
                                                                     <i class="fas fa-plus"></i>
                                                                 </button>
                                                             </td>
@@ -197,7 +212,7 @@
                                                 <div class="row mt-2">
                                                     <div class="col-sm-6 col-md-6 col-lg-6">
                                                         <button type="button" id="btn-add-dates-update"
-                                                                class="btn btn-success btn-sm btn-block rounded-pill font-weight-bold"
+                                                                class="btn btn-outline-primary btn-sm btn-block font-weight-bold"
                                                                 onclick="addDatesUpdate()">
                                                             <i class="fas fa-calendar-plus mr-1"></i>Agregar Fechas
                                                         </button>
@@ -205,7 +220,7 @@
                                                     <div class="col-sm-6 col-md-6 col-lg-6">
                                                         <button type="button" id="clean-dates-update"
                                                                 {% if check_oc %}disabled{% endif %}
-                                                                class="btn btn-danger btn-sm btn-block rounded-pill font-weight-bold">
+                                                                class="btn btn-outline-danger btn-sm btn-block font-weight-bold">
                                                             <i class="fas fa-eraser mr-1"></i>Limpiar
                                                         </button>
                                                     </div>
@@ -215,12 +230,10 @@
                                     </div>
                                 </div>
 
-                                <div class="d-flex pt-4 pb-3">
-                                    <hr class="my-auto flex-grow-1 bg-primary">
-                                    <div class="px-3 font-weight-bold text-primary" style="font-size: 1.1375rem;">
+                                <div class="contract-section-header rounded px-3 py-2 mt-3 mb-2">
+                                    <div class="font-weight-bold" style="font-size: 1rem;">
                                         <i class="fas fa-calendar-alt mr-2"></i>FECHAS DE ENTREGA
                                     </div>
-                                    <hr class="my-auto flex-grow-1 bg-primary">
                                 </div>
 
                                 <div class="row pt-2">
@@ -228,9 +241,9 @@
                                         {% for c in contract_obj.contractdetail_set.all %}
                                             <div class="card mb-2 main-dates-update"
                                                  {% if c.contractdetailpurchase_set.last %} type="B" {% else %} type="E" cd="{{ c.id }}" {% endif %}
-                                                 style="border-color: #848d9f">
+                                                 style="border-color: #bbdefb; border-radius: 12px; overflow: hidden;">
                                                 <div class="card-header pt-1 pb-1"
-                                                     {% if c.contractdetailpurchase_set.last %}style="background: #efc8c8"{% endif %}>
+                                                     {% if c.contractdetailpurchase_set.last %}style="background: #efc8c8"{% else %}style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);"{% endif %}>
                                                     <div class="row">
                                                         <div class="col-sm-2 col-md-2 col-lg-2 text-left item-number-update">
                                                             <label for="number-quota-update"
@@ -265,7 +278,7 @@
                                                     <table id="table-date-update-{{ c.nro_quota }}"
                                                            class="table table-hover table-sm align-content-center table-bordered mb-0">
                                                         <thead>
-                                                        <tr class="text-center text-white" style="background: #1a77c8">
+                                                        <tr class="text-center contract-detail-head">
                                                             <th scope="col" class="align-middle font-weight-normal"
                                                                 style="width: 8%;">Item
                                                             </th>
@@ -352,8 +365,8 @@
                                 </div>
                                 <div class="row pt-2">
                                     <div class="col-12">
-                                        <div class="d-flex justify-content-end align-items-center">
-                                            <div class="mr-4">
+                                        <div class="d-flex flex-column flex-md-row justify-content-end align-items-stretch align-items-md-center">
+                                            <div class="mr-md-4 mb-2 mb-md-0">
                                                 <label class="font-weight-bold text-dark mb-1" style="font-size: 0.9rem;">
                                                     <i class="fas fa-calculator mr-1 text-primary"></i>TOTAL CANTIDAD:
                                                 </label>
@@ -383,10 +396,10 @@
             </div><!-- modal-body -->
 
             <div class="modal-footer bg-light p-3">
-                <button type="button" class="btn btn-secondary font-weight-light" data-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary font-weight-bold" data-dismiss="modal">
                     <i class="fas fa-times mr-1"></i>Cerrar
                 </button>
-                <button id="btn-update-contract" type="submit" class="btn btn-warning font-weight-light">
+                <button id="btn-update-contract" type="submit" class="btn btn-outline-primary font-weight-bold">
                     <i class="fas fa-save mr-1"></i>Actualizar Contrato
                 </button>
             </div>
@@ -519,9 +532,49 @@
     }
     .btn-outline-primary, .btn-outline-success, .btn-outline-warning, .btn-outline-danger, .btn-outline-secondary {
         border-width: 2px;
-    }
-    .btn-outline-success, .btn-warning {
         border-radius: 12px !important;
+    }
+    .contract-modal-header,
+    .contract-section-header {
+        background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);
+        color: #0d47a1;
+        border-bottom: 1px solid #bbdefb;
+    }
+    .contract-modal-header .close { color: #0d47a1; opacity: 1; }
+    .contract-section-card {
+        border: 1px solid #bbdefb;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+    .contract-detail-head th,
+    #table-product-add-update thead th {
+        background: #e3f2fd !important;
+        color: #0d47a1 !important;
+        border-color: #bbdefb !important;
+    }
+    .contract-status-select {
+        border-radius: 8px;
+        border-color: #90caf9;
+        font-weight: 700;
+        color: #0d47a1;
+    }
+    @media (max-width: 768px) {
+        #modal-contract-update .modal-dialog {
+            max-width: calc(100% - 0.75rem);
+            margin: 0.375rem auto;
+        }
+        #modal-contract-update .modal-body { padding: 0.5rem !important; }
+        .autocomplete-item { flex-direction: column; align-items: flex-start; }
+        .main-dates-update .col-sm-2,
+        .main-dates-update .col-sm-3 {
+            flex: 0 0 100%;
+            max-width: 100%;
+            margin-bottom: 0.35rem;
+        }
+    }
+    @media (max-width: 576px) {
+        #modal-contract-update .modal-footer { flex-direction: column; }
+        #modal-contract-update .modal-footer .btn { width: 100%; }
     }
 </style>
 
@@ -771,8 +824,8 @@
             let _date_quota = '{{ date_now }}';
 
             datesContainer.append(
-                '<div class="card mb-2 main-dates-update" type="N" style="border-color: #848d9f">' +
-                '<div class="card-header pt-1 pb-1">' +
+                '<div class="card mb-2 main-dates-update" type="N" style="border-color: #bbdefb; border-radius: 12px; overflow: hidden;">' +
+                '<div class="card-header pt-1 pb-1" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">' +
                 '<div class="row">' +
                 '<div class="col-sm-2 col-md-2 col-lg-2 text-left item-number-update">' +
                 '<label for="number-quota-update" class="mt-2 font-weight-bold">' + 'FECHA DE ENTREGA' + '</label>' + '<label class="font-weight-bold number pl-1"></label>' +
@@ -787,7 +840,7 @@
                 '<div class="card-body p-1">' +
                 '<table id="table-date-update-' + _number + '" class="table table-hover table-sm align-content-center table-bordered mb-0">' +
                 '<thead>' +
-                    '<tr class="text-center text-white" style="background: #1a77c8">' +
+                    '<tr class="text-center contract-detail-head">' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 8%;">' + 'Item' + '</th>' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 40%;">' + 'Producto' + '</th>' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 12%;">' + 'Tipo UND' + '</th>' +

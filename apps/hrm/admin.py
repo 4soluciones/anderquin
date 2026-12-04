@@ -104,3 +104,11 @@ class WorkerAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Worker, WorkerAdmin)
+
+
+class EmployeeCategoryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'is_driver', 'order')
+    list_editable = ('order', 'is_driver')
+
+
+admin.site.register(models.EmployeeCategory, EmployeeCategoryAdmin)

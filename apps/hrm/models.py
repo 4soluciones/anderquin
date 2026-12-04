@@ -120,12 +120,9 @@ class TelephoneNationalLongDistanceCode(models.Model):
 
 class Employee(models.Model):
     GENDER_CHOICES = (('1', 'masculino'), ('2', 'femenino'),)
-    CENTER_INDICATOR_CHOICES = (('1', 'direccion 1'), ('2', 'direccion 2'),)
     LICENSE_TYPE_CHOICES = (
         ('1', 'A-I'), ('2', 'A-IIB'), ('3', 'A-IIIC'), ('4', 'A-IIIB'), ('5', 'A-IVA'), ('6', 'A-IIA'),
         ('7', 'A-IIIA'), ('8', 'B-I'), ('9', 'B-IIA'), ('10', 'B-IIB'), ('11', 'B-IIC'), ('12', 'SIN LICENCIA'),)
-    ESSALUD_ASSISTANCE_CHOICES = (('1', 'dirección 1'), ('2', ' dirección 2'),)
-
     document_type = models.ForeignKey('DocumentType', on_delete=models.CASCADE)
     document_number = models.CharField(max_length=15, null=True, blank=True)
     document_issuing_country = models.ForeignKey('DocumentIssuingCountry', on_delete=models.CASCADE)
@@ -158,25 +155,6 @@ class Employee(models.Model):
     address_1_district = models.ForeignKey(
         'District', related_name='district_add_1', on_delete=models.SET_NULL, null=True, blank=True)
 
-    address_2_road_type = models.ForeignKey(
-        'RoadType', related_name='road_type_add_2', on_delete=models.SET_NULL, null=True, blank=True)
-    address_2_road_name = models.CharField(max_length=20, null=True, blank=True)
-    address_2_road_number = models.CharField(max_length=4, null=True, blank=True)
-    address_2_department = models.CharField(max_length=4, null=True, blank=True)
-    address_2_interior = models.CharField(max_length=4, null=True, blank=True)
-    address_2_apple = models.CharField(max_length=4, null=True, blank=True)
-    address_2_lot = models.CharField(max_length=4, null=True, blank=True)
-    address_2_kilometer = models.CharField(max_length=4, null=True, blank=True)
-    address_2_block = models.CharField(max_length=4, null=True, blank=True)
-    address_2_stage = models.CharField(max_length=4, null=True, blank=True)
-    address_2_zone_type = models.ForeignKey(
-        'ZoneType', related_name='zone_type_add_2', on_delete=models.SET_NULL, null=True, blank=True)
-    address_2_zone_name = models.CharField(max_length=20, null=True, blank=True)
-    address_2_reference = models.CharField(max_length=40, null=True, blank=True)
-    address_2_district = models.ForeignKey(
-        'District', related_name='district_add_2', on_delete=models.SET_NULL, null=True, blank=True)
-    essalud_assistance = models.CharField(
-        'Centro asistencial', max_length=1, choices=ESSALUD_ASSISTANCE_CHOICES, default='1', )
     n_license = models.CharField(max_length=12, null=True, blank=True)
     license_type = models.CharField('Tipo de licencia', max_length=2,
                                     choices=LICENSE_TYPE_CHOICES, default='12', )
@@ -320,48 +298,51 @@ class SpecialSituation(models.Model):
         verbose_name_plural = 'Situaciones especiales'
 
 
+class EmployeeCategory(models.Model):
+    """Clasificación interna del personal. Distinta del tipo de trabajador SUNAT."""
+    code = models.CharField('Código', max_length=20, unique=True)
+    name = models.CharField('Nombre', max_length=80)
+    is_driver = models.BooleanField('Es conductor', default=False)
+    order = models.PositiveSmallIntegerField('Orden', default=0)
+
+    def __str__(self):
+        return self.name
+
+    class Meta:
+        verbose_name = 'Tipo de empleado'
+        verbose_name_plural = 'Tipos de empleado'
+        ordering = ['order', 'name']
+
+
 class Worker(models.Model):
-    SCTR_PENSION_CHOICES = (('0', 'Ninguno'), ('1', 'ONP'), ('2', 'Cía privada'),)
     PERIODICITY_CHOICES = (('1', 'MENSUAL'), ('2', 'QUINCENAL'),
                            ('3', 'SEMANAL'), ('4', 'DIARIA'), ('5', 'OTROS'),)
     PAYMENT_TYPE_CHOICES = (('1', 'EFECTIVO'), ('2', 'DEPÓSITO EN CUENTA'), ('3', 'OTROS'),)
-    AGREEMENT_TO_AVOID_DOUBLE_TAXATION_CHOICES = (
-        ('0', 'NINGUNO'), ('1', 'CANADA'), ('2', 'CHILE'), ('3', 'CAN'), ('4', 'BRASIL'),)
     id = models.AutoField(primary_key=True)
     employee = models.ForeignKey('Employee', on_delete=models.CASCADE, null=True, blank=True)
-    labor_regime = models.ForeignKey('LaborRegime', on_delete=models.CASCADE)
-    educational_situation = models.ForeignKey('EducationalSituation', on_delete=models.CASCADE)
     occupation_private_sector = models.ForeignKey(
         'OccupationPrivateSector', related_name='ops', on_delete=models.CASCADE, null=True, blank=True)
     occupation_public_sector = models.ForeignKey(
         'OccupationPublicSector', on_delete=models.CASCADE, null=True, blank=True)
-
-    disability = models.BooleanField(default=False)
-    cuspp = models.CharField(max_length=12, null=True, blank=True)
-    sctr_pension = models.CharField(max_length=1, choices=SCTR_PENSION_CHOICES, default='0', )
     contract_type = models.ForeignKey('ContractType', on_delete=models.CASCADE)
-    subject_to_atypical_regime = models.BooleanField(default=False)
-    subject_to_maximum_working_day = models.BooleanField(default=False)
-    subject_to_night_time = models.BooleanField(default=False)
-    is_unionized = models.BooleanField(default=False)
     periodicity = models.CharField(max_length=1, choices=PERIODICITY_CHOICES, default='1', )
     initial_basic_remuneration = models.DecimalField(max_digits=10, decimal_places=2, default='0', )
     situation = models.ForeignKey('Situation', on_delete=models.CASCADE, null=True)
-    exempted_5th_category_rent = models.BooleanField(default=False)
-    special_situation = models.ForeignKey('SpecialSituation', on_delete=models.CASCADE, null=True)
     payment_type = models.CharField(max_length=1, choices=PAYMENT_TYPE_CHOICES, default='1', )
-    occupational_category = models.ForeignKey(
-        'OccupationalCategory', on_delete=models.CASCADE, null=True)
-    agreement_to_avoid_double_taxation = models.CharField(
-        max_length=1, choices=AGREEMENT_TO_AVOID_DOUBLE_TAXATION_CHOICES, default='0', )
-    # Solo para los CAS (tipo de trabajador = 67).
     ruc = models.CharField(max_length=11, null=True, blank=True)
     user = models.ForeignKey(User, verbose_name='Usuario', on_delete=models.SET_NULL, null=True, blank=True)
+    employee_category = models.ForeignKey(
+        'EmployeeCategory', verbose_name='Tipo de empleado', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='workers')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return str(self.id)
+
+    def is_driver(self):
+        category = self.employee_category
+        return bool(category and category.is_driver)
 
     def get_worker_type(self):
         worker_type = None
@@ -369,20 +350,6 @@ class Worker(models.Model):
         if period_obj2:
             worker_type = period_obj2.worker_type
         return worker_type
-
-    def get_health_insurance_regime(self):
-        health_insurance_regime = None
-        period_obj3 = Period.objects.filter(worker=self, category='1', register_type='3').last()
-        if period_obj3:
-            health_insurance_regime = period_obj3.health_insurance_regime
-        return health_insurance_regime
-
-    def get_pensioner_regime(self):
-        pensioner_regime = None
-        period_obj4 = Period.objects.filter(worker=self, category='1', register_type='4').last()
-        if period_obj4:
-            pensioner_regime = period_obj4.pensioner_regime
-        return pensioner_regime
 
     class Meta:
         verbose_name = 'Datos del trabajador'
@@ -524,9 +491,7 @@ class PensionerRegime(models.Model):
 class Period(models.Model):
     CATEGORY_CHOICES = (('1', 'Trabajador'), ('2', 'Pensionista'),
                         ('4', 'Personal de Terceros'), ('5', 'Personal en Formación'),)
-    REGISTER_TYPE_CHOICES = (('1', 'Período'), ('2', 'Tipo de trabajador'), (
-        '3', 'Régimen de Aseguramiento de Salud'), ('4', 'Régimen pensionario'), ('5', 'SCTR Salud'),)
-    SCTR_HEALTH_CHOICES = (('1', 'EsSalud'), ('2', 'EPS'),)
+    REGISTER_TYPE_CHOICES = (('1', 'Período'), ('2', 'Tipo de trabajador'),)
     id = models.AutoField(primary_key=True)
     worker = models.ForeignKey('Worker', on_delete=models.CASCADE, null=True, blank=True)
     category = models.CharField(max_length=1, choices=CATEGORY_CHOICES, null=True, )
@@ -538,11 +503,6 @@ class Period(models.Model):
     reason_for_withdrawal = models.ForeignKey(
         'ReasonForWithdrawal', on_delete=models.CASCADE, null=True, blank=True)
     worker_type = models.ForeignKey('WorkerType', on_delete=models.CASCADE, null=True)
-    health_insurance_regime = models.ForeignKey(
-        'HealthInsuranceRegime', on_delete=models.CASCADE, null=True)
-    pensioner_regime = models.ForeignKey('PensionerRegime', on_delete=models.CASCADE, null=True)
-    sctr_health = models.CharField(max_length=2, choices=SCTR_HEALTH_CHOICES, null=True, )
-    eps_own_services = models.CharField(max_length=1, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

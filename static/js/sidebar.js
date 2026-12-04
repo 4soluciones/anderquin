@@ -32,6 +32,29 @@ $(document).ready(function() {
         $item.toggleClass('open');
     });
 
+    function normalizePath(value) {
+        if (!value) {
+            return '';
+        }
+        var path = String(value).split('?')[0].split('#')[0];
+        if (path.length > 1 && path.charAt(path.length - 1) === '/') {
+            path = path.slice(0, -1);
+        }
+        return path;
+    }
+
+    var currentPath = normalizePath(window.location.pathname);
+    $('.erp-sidebar a[href]').each(function () {
+        var href = $(this).attr('href');
+        if (!href || href.charAt(0) === '#') {
+            return;
+        }
+        if (normalizePath(href) === currentPath) {
+            $(this).addClass('active');
+            $(this).closest('.erp-nav-has-submenu').addClass('open');
+        }
+    });
+
     // Restaurar estado: desktop usa localStorage, móvil siempre empieza oculto
     if (window.innerWidth < 992) {
         $('#erp-sidebar').addClass('erp-sidebar-hidden');

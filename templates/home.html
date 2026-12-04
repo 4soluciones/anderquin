@@ -35,8 +35,8 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 
     <!-- ERP Sidebar + tema unificado -->
-    <link rel="stylesheet" href="{% static 'css/sidebar.css' %}?v=2">
-    <link rel="stylesheet" href="{% static 'css/erp_theme.css' %}?v=9">
+    <link rel="stylesheet" href="{% static 'css/sidebar.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'css/erp_theme.css' %}?v=10">
     <link rel="stylesheet" href="{% static 'css/loader.css' %}">
 
     <!-- Select2 -->
@@ -121,6 +121,9 @@
                         </div>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item" href="{% url 'dashboard' %}"><i class="fas fa-home"></i> Inicio</a>
+                        {% if is_travel_driver %}
+                        <a class="dropdown-item" href="{% url 'accounting:driver_travel_home' %}"><i class="fas fa-route"></i> Mis viáticos</a>
+                        {% endif %}
                         <a class="dropdown-item" href="{% url 'hrm:profile' %}"><i class="fas fa-user"></i> Perfil</a>
                         <a class="dropdown-item" href="{% url 'hrm:settings_password' %}"><i class="fas fa-cog"></i> Configuración</a>
                         <div class="dropdown-divider"></div>
@@ -158,17 +161,43 @@
                             <p>Este es el resumen operativo de Anderquin ERP para {% if current_subsidiary %}{{ current_subsidiary.name }}{% else %}todas las sucursales{% endif %} · {{ today|date:"d/m/Y" }}</p>
                         </div>
                         <div class="col-lg-4 text-lg-right mt-3 mt-lg-0">
+                            {% if can_see.ventas %}
                             <a href="{% url 'sales:sales_list' %}" class="btn btn-light font-weight-bold btn-sales-rounded mr-1">
                                 <i class="fas fa-plus-circle mr-1"></i> Nueva venta
                             </a>
+                            {% endif %}
+                            {% if can_see.compras %}
                             <a href="{% url 'buys:buy_list' %}" class="btn btn-outline-light font-weight-bold btn-sales-rounded">
                                 <i class="fas fa-shopping-cart mr-1"></i> Nueva O/C
                             </a>
+                            {% endif %}
+                            {% if is_travel_driver %}
+                            <a href="{% url 'accounting:driver_travel_home' %}" class="btn btn-light font-weight-bold btn-sales-rounded mt-2 mt-md-0">
+                                <i class="fas fa-route mr-1"></i> Mis viáticos
+                            </a>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
 
+                {% if is_travel_driver %}
+                <a href="{% url 'accounting:driver_travel_home' %}" class="erp-driver-access">
+                    <span>
+                        <strong>Registrar gastos de viaje</strong>
+                        <small>El anticipo que te entregó caja se registra desde aquí.</small>
+                    </span>
+                    <em>Entrar</em>
+                </a>
+                {% endif %}
+
+                {% if not has_module_access and not is_travel_driver %}
+                <div class="alert alert-warning">
+                    Tu usuario todavía no tiene permisos. Un administrador puede asignarlos en Configuración → Permisos de usuarios.
+                </div>
+                {% endif %}
+
                 <div class="erp-kpi-grid">
+                    {% if can_see.ventas or can_see.finanzas %}
                     <div class="erp-kpi">
                         <span class="erp-kpi-label">Ventas del mes</span>
                         <span class="erp-kpi-value">S/ {{ month_sales|floatformat:2 }}</span>
@@ -187,22 +216,28 @@
                         <span class="erp-kpi-meta">Saldo pendiente de clientes</span>
                         <i class="fas fa-file-invoice-dollar erp-kpi-icon"></i>
                     </div>
+                    {% endif %}
+                    {% if can_see.compras or can_see.finanzas %}
                     <div class="erp-kpi">
                         <span class="erp-kpi-label">Compras</span>
                         <span class="erp-kpi-value">S/ {{ purchases_total|floatformat:2 }}</span>
                         <span class="erp-kpi-meta">{{ pending_purchases }} pendientes · {{ warehouse_purchases }} en almacén</span>
                         <i class="fas fa-shopping-basket erp-kpi-icon"></i>
                     </div>
+                    {% endif %}
                 </div>
 
                 <div class="row">
+                    {% if can_see.ventas or can_see.finanzas or can_see.reportes %}
                     <div class="col-lg-8 mb-3">
                         <div class="card h-100">
                             <div class="card-header d-flex align-items-center justify-content-between">
                                 <span><i class="fas fa-chart-bar mr-2"></i>Ventas de los últimos 6 meses</span>
+                                {% if can_see.ventas or can_see.reportes %}
                                 <a href="{% url 'sales:sales_report_professional' %}" class="btn btn-sm btn-light font-weight-bold">
                                     Ver reporte <i class="fas fa-arrow-right ml-1"></i>
                                 </a>
+                                {% endif %}
                             </div>
                             <div class="card-body">
                                 <div class="erp-mini-chart">
@@ -216,29 +251,51 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
+                    {% if has_module_access %}
                     <div class="col-lg-4 mb-3">
                         <div class="card h-100">
                             <div class="card-header"><i class="fas fa-bolt mr-2"></i>Accesos rápidos</div>
                             <div class="card-body">
                                 <div class="erp-quick-grid">
+                                    {% if can_see.rrhh %}
+                                    <a class="erp-quick-link" href="{% url 'hrm:employee_list' %}"><i class="fas fa-users"></i> Empleados</a>
+                                    {% endif %}
+                                    {% if can_see.ventas %}
                                     <a class="erp-quick-link" href="{% url 'sales:sales_list' %}"><i class="fas fa-cash-register"></i> Ventas</a>
+                                    {% endif %}
+                                    {% if can_see.compras %}
                                     <a class="erp-quick-link" href="{% url 'buys:buy_list' %}"><i class="fas fa-shopping-cart"></i> Compras</a>
-                                    <a class="erp-quick-link" href="{% url 'comercial:new_guide' %}"><i class="fas fa-dolly"></i> Guías</a>
-                                    <a class="erp-quick-link" href="{% url 'sales:kardex' %}"><i class="fas fa-boxes"></i> Kardex</a>
                                     <a class="erp-quick-link" href="{% url 'buys:requirement_list' %}"><i class="fas fa-clipboard-list"></i> Requerimientos</a>
-                                    <a class="erp-quick-link" href="{% url 'accounting:get_purchase_list_finances' %}"><i class="fas fa-wallet"></i> Finanzas</a>
+                                    {% endif %}
+                                    {% if can_see.logistica %}
+                                    <a class="erp-quick-link" href="{% url 'comercial:new_guide' %}"><i class="fas fa-dolly"></i> Guías</a>
+                                    {% endif %}
+                                    {% if can_see.productos %}
+                                    <a class="erp-quick-link" href="{% url 'sales:kardex' %}"><i class="fas fa-boxes"></i> Kardex</a>
+                                    {% endif %}
+                                    {% if can_see.finanzas %}
+                                    <a class="erp-quick-link" href="{% url 'accounting:home' %}"><i class="fas fa-wallet"></i> Finanzas</a>
+                                    {% endif %}
+                                    {% if can_see.cotizaciones %}
+                                    <a class="erp-quick-link" href="{% url 'sales:quotation_list' %}"><i class="fas fa-file-invoice"></i> Cotizaciones</a>
+                                    {% endif %}
                                 </div>
                             </div>
                         </div>
                     </div>
+                    {% endif %}
                 </div>
 
                 <div class="row">
+                    {% if can_see.ventas or can_see.finanzas %}
                     <div class="col-lg-4 mb-3">
                         <div class="card h-100">
                             <div class="card-header d-flex align-items-center justify-content-between">
                                 <span><i class="fas fa-shopping-bag mr-2"></i>Últimas ventas</span>
+                                {% if can_see.ventas %}
                                 <a href="{% url 'sales:order_list' %}" class="btn btn-sm btn-light font-weight-bold">Ver más</a>
+                                {% endif %}
                             </div>
                             <div class="card-body p-0">
                                 {% if recent_orders %}
@@ -259,11 +316,15 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
+                    {% if can_see.compras or can_see.finanzas %}
                     <div class="col-lg-4 mb-3">
                         <div class="card h-100">
                             <div class="card-header d-flex align-items-center justify-content-between">
                                 <span><i class="fas fa-truck-loading mr-2"></i>Compras recientes</span>
+                                {% if can_see.compras %}
                                 <a href="{% url 'buys:buy_order_list' %}" class="btn btn-sm btn-light font-weight-bold">Ver más</a>
+                                {% endif %}
                             </div>
                             <div class="card-body p-0">
                                 {% if recent_purchases %}
@@ -286,6 +347,8 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
+                    {% if can_see.productos or can_see.logistica %}
                     <div class="col-lg-4 mb-3">
                         <div class="card h-100">
                             <div class="card-header d-flex align-items-center justify-content-between">
@@ -311,8 +374,10 @@
                             </div>
                         </div>
                     </div>
+                    {% endif %}
                 </div>
 
+                {% if can_see.compras %}
                 <div class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between">
                         <div class="mb-2 mb-md-0">
@@ -324,6 +389,7 @@
                         </a>
                     </div>
                 </div>
+                {% endif %}
             </div>
             {% endblock body %}
         </main>

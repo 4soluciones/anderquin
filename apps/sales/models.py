@@ -620,6 +620,7 @@ class LoanPayment(models.Model):
     create_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     type = models.CharField('Tipo de Operacion', max_length=1, choices=TYPE_CHOICES, default='V', )
     bill = models.ForeignKey('accounting.Bill', on_delete=models.SET_NULL, null=True, blank=True)
+    payment_group = models.ForeignKey('accounting.BillPaymentGroup', on_delete=models.SET_NULL, null=True, blank=True)
     operation_date = models.DateField('Fecha de operacion', null=True, blank=True)
     file = models.FileField(upload_to='files/', default='img/image_placeholder.jpg', blank=True)
     observation = models.CharField('Observacion', max_length=100, null=True, blank=True)

@@ -1,303 +1,285 @@
 {% load operations %}
-<div class="modal-dialog modal-xl roboto-condensed-regular" role="document">
-    <div class="modal-content">
+<div class="modal-dialog modal-xl roboto-condensed-regular picking-modal" role="document">
+    <div class="modal-content shadow-lg border-0">
         <form id="picking-form" method="POST">
             {% csrf_token %}
-            <div class="modal-header bg-light">
-                <h4 class="modal-title roboto-condensed-regular font-weight-bold">REPORTE DE PICKING<span
-                            class="font-weight-bold"></span></h4>
+            <div class="modal-header border-0 py-3">
+                <div>
+                    <h4 class="modal-title font-weight-bold mb-0">
+                        <i class="fas fa-boxes mr-2"></i>PICKING DE CARGA
+                    </h4>
+                    <p class="mb-0 mt-1 small">
+                        Transporte {{ last_picking_number }}
+                        · {{ vehicle_obj.license_plate }}
+                        · {{ store_obj.name }}
+                    </p>
+                </div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span>&times;</span>
                 </button>
             </div>
-            <input type="hidden" class="form-control" id="store_id" name="store_id" value="{{ store_obj.id }}">
+            <input type="hidden" id="store_id" name="store_id" value="{{ store_obj.id }}">
 
-            <div class="modal-body p-2">
-
-                <div class="card">
-
-                    <div class="card-body pt-1" style="background-color: #f0f1f5">
-                        <div class="row">
-                            <div class="col-lg-12">
-                                <div class="row">
-                                    <div class="col-lg-2">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="client">Nº Transporte:</label>
-                                        <input type="text" class="form-control" id="picking_number"
-                                               name="picking_number" autocomplete="off"
-                                               aria-label="" value="{{ last_picking_number }}">
-                                    </div>
-                                    <div class="col-lg-2">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="id_modality">Modalidad:</label>
-                                        <select class="form-control" id="id_modality" name="modality">
-                                            {% if modality == '1' %}
-                                                <option value="1">PUBLICO</option>
-                                            {% else %}
-                                                <option value="2">PRIVADO</option>
-                                            {% endif %}
-                                        </select>
-                                    </div>
-                                    <div class="col-lg-2">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="client">RUC Transportista:</label>
-                                        <input type="text" class="form-control" id="ruc_carrier" name="ruc_carrier"
-                                               aria-label="" autocomplete="off" value="{{ carrier_obj.ruc }}">
-                                        <input type="hidden" id="carrier_id" name="carrier_id"
-                                               value="{{ carrier_obj.id }}">
-                                    </div>
-                                    <div class="col-lg-6">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="address">Razón Social:</label>
-                                        <input type="text" class="form-control text-uppercase" id="carrier_address"
-                                               aria-label="" value="{{ carrier_obj.name }}"
-                                               autocomplete="off">
-                                    </div>
-                                </div>
-                                <div class="row">
-                                    <div class="col-lg-2">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="vehicle_plate">Placa tracto:</label>
-                                        <input type="text" class="form-control"
-                                               id="vehicle_plate"
-                                               name="vehicle_plate"
-                                               autocomplete="off"
-                                               value="{{ vehicle_obj.license_plate }}">
-                                        <input type="hidden" id="vehicle_id" name="vehicle_id"
-                                               value="{{ vehicle_obj.id }}">
-
-                                    </div>
-                                    <div class="col-lg-2">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="license_driver">Licencia Conductor:</label>
-                                        <input type="text" class="form-control"
-                                               id="license_driver"
-                                               name="license_driver"
-                                               autocomplete="off"
-                                               value="{{ driver_obj.n_license }}">
-                                    </div>
-                                    <div class="col-lg-8">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="driver_name">Nombre Conductor:</label>
-                                        <input type="text" class="form-control"
-                                               id="driver_name"
-                                               name="driver_name"
-                                               autocomplete="off"
-                                               value="{{ driver_obj.names }}">
-                                        <input type="hidden" id="driver_id" name="driver_id"
-                                               value="{{ driver_obj.id }}">
-                                    </div>
-                                </div>
-                                <div class="row">
-                                    <div class="col-lg-4">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="emit_date">Fecha de Despacho:</label>
-                                        <input type="date" class="form-control"
-                                               id="emit_date"
-                                               name="emit_date"
-                                               value="{{ formatdate }}">
-                                    </div>
-                                    <div class="col-lg-4">
-                                        <label class="mb-1 mt-1 font-weight-light"
-                                               for="emit_hour">Hora de Despacho:</label>
-                                        <input type="time" class="form-control"
-                                               id="emit_hour"
-                                               name="emit_hour"
-                                               value="{{ formattime }}">
-                                    </div>
-                                </div>
-
-                                <div class="row mt-2">
-                                    <div class="col-sm-12 p-1">
-                                        <div class="card col-sm-12 p-0">
-                                            <div class="card col-sm-12 p-0">
-                                                <table class="table-hover table-sm">
-                                                    <thead class="text-uppercase small text-center">
-                                                    <tr class="border-bottom">
-                                                        <th scope="col" class="font-weight-bold" style="width: 20%;">
-                                                            Lote
-                                                        </th>
-                                                        <th scope="col" class="font-weight-bold text-right"
-                                                            style="width: 20%;">
-                                                            Und. (CAJA)
-                                                        </th>
-                                                        <th scope="col" class="font-weight-bold text-right"
-                                                            style="width: 20%;">
-                                                            Und. (UND)
-                                                        </th>
-                                                        <th scope="col" class="font-weight-bold text-right"
-                                                            style="width: 20%;">
-                                                            Und. Base
-                                                        </th>
-                                                        <th scope="col" class="font-weight-bold text-right pr-2"
-                                                            style="width: 20%;">
-                                                            Kilos
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    {% for product_id, product_data in details_product.items %}
-                                                        <tbody id="detail-picking">
-                                                        <tr class="align-middle text-center main"
-                                                            product="{{ product_id }}">
-                                                            <td class="item-code" colspan="1">
-                                                                {{ product_data.product_code }}
-                                                            </td>
-                                                            <td colspan="4"
-                                                                class="align-middle text-left font-weight-bold">
-                                                                {{ product_data.product_name }}
-                                                            </td>
-                                                        </tr>
-                                                        {% for detail in product_data.details %}
-                                                            <tr class="tr-products" batch_id="{{ detail.batch_id }}"
-                                                                guide_detail="{{ detail.guide_detail }}"
-                                                                guide="{{ detail.guide }}">
-                                                                <td class="align-middle text-center item-batch">
-                                                                    {{ detail.batch|default:"-" }}</td>
-                                                                <td class="align-middle text-right">{{ detail.quantity_box }}</td>
-                                                                <td class="align-middle text-right">{{ detail.quantity_unit }}</td>
-                                                                <td class="align-middle text-right item-quantity" quantity="{{ detail.quantity }}"
-                                                                    unit="{{ detail.unit_id }}">{{ detail.quantity|replace_round_separator }}
-                                                                    UND
-                                                                </td>
-                                                                <td class="align-middle text-right pr-2 item-weight">{{ detail.weight|replace_round_separator }}</td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                        </tbody>
-                                                        <tfoot>
-                                                        <tr>
-                                                            <td colspan="3">Subtotal del
-                                                                Material: {{ product_data.product_code }}</td>
-                                                            <td class="align-middle text-right"
-                                                                colspan="1">{{ product_data.total_quantity|replace_round_separator }}
-                                                                UND
-                                                            </td>
-                                                            <td class="align-middle text-right pr-2"
-                                                                colspan="1">{{ product_data.total_weight|replace_round_separator }}</td>
-                                                        </tr>
-                                                        </tfoot>
-                                                    {% endfor %}
-                                                </table>
-                                            </div>
-                                            <div class="card col-sm-12 p-1">
-                                                <div class="card-body p-1">
-                                                    RESERVA DE PRODUCTOS
-                                                </div>
-                                                <table class="table-hover table-sm" id="table-products-reserve">
-                                                    <thead class="text-uppercase small">
-                                                    <tr class="">
-                                                        <th scope="col" class="font-weight-bold text-left"
-                                                            style="width: 40%;">
-                                                            Producto
-                                                        </th>
-                                                         <th scope="col" class="font-weight-bold" style="width: 30%;">
-                                                            Lote
-                                                        </th>
-{#                                                        <th scope="col" class="font-weight-bold text-left"#}
-{#                                                            style="width: 15%;">#}
-{#                                                            Tipo (UND)#}
-{#                                                        </th>#}
-                                                        <th scope="col" class="font-weight-bold text-right"
-                                                            style="width: 15%;">
-                                                            Cantidad (UND)
-                                                        </th>
-                                                        <th scope="col" class="font-weight-bold text-right pr-2"
-                                                            style="width: 15%;">
-                                                            Kilos
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    <tbody id="products-reserve">
-                                                    <tr>
-                                                        <td class="align-middle text-center">
-                                                            <select class="form-control" id="product-select"
-                                                                    name="product">
-                                                                <option selected value="0">Seleccione producto
-                                                                </option>
-                                                                {% for p in product_set %}
-                                                                    <option value="{{ p.id }}"
-                                                                            data-weight='{{ p.weight }}'
-                                                                            data-batches='{{ p.batches|safe }}'
-                                                                            data-units='{{ p.units|safe }}'>{{ p.name }}</option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </td>
-                                                        <td class="align-middle text-center">
-                                                            <select class="form-control" id="batch-select"
-                                                                    name="batch">
-                                                                <option selected value="0">Seleccione Lote
-                                                                </option>
-                                                            </select>
-                                                        </td>
-{#                                                        <td class="align-middle text-center">#}
-{#                                                            <select class="form-control" id="unit-select"#}
-{#                                                                    name="unit">#}
-{#                                                                <option selected value="0">Seleccione Unidad#}
-{#                                                                </option>#}
-{#                                                            </select>#}
-{#                                                        </td>#}
-                                                        <td class="align-middle text-right">
-                                                            <input type="text" autocomplete="off"
-                                                                   class="form-control text-right"
-                                                                   name="quantity" id="quantity-input"
-                                                                   placeholder="Cantidad"
-                                                                   value="" min="0" step="0.01">
-                                                        </td>
-                                                        <td class="align-middle text-right">
-                                                            <input type="text" autocomplete="off"
-                                                                   class="form-control text-right"
-                                                                   name="weight" id="weight-input"
-                                                                   placeholder="Peso"
-                                                                   value="" min="0" step="0.01">
-                                                        </td>
-                                                    </tr>
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+            <div class="modal-body p-3">
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="picking-section-title">
+                        <i class="fas fa-truck mr-2"></i>Transporte
+                    </div>
+                    <div class="card-body">
+                        <div class="form-row">
+                            <div class="form-group col-md-3 col-lg-2">
+                                <label for="picking_number">Nº transporte</label>
+                                <input type="text" class="form-control" id="picking_number" name="picking_number"
+                                       autocomplete="off" value="{{ last_picking_number }}">
+                            </div>
+                            <div class="form-group col-md-3 col-lg-2">
+                                <label for="id_modality">Modalidad</label>
+                                <select class="form-control" id="id_modality" name="modality">
+                                    {% if modality == '1' %}
+                                        <option value="1">Público</option>
+                                    {% else %}
+                                        <option value="2">Privado</option>
+                                    {% endif %}
+                                </select>
+                            </div>
+                            <div class="form-group col-md-3 col-lg-2">
+                                <label for="ruc_carrier">RUC transportista</label>
+                                <input type="text" class="form-control" id="ruc_carrier" name="ruc_carrier"
+                                       autocomplete="off" value="{{ carrier_obj.ruc }}">
+                                <input type="hidden" id="carrier_id" name="carrier_id" value="{{ carrier_obj.id }}">
+                            </div>
+                            <div class="form-group col-md-6 col-lg-6">
+                                <label for="carrier_address">Razón social</label>
+                                <input type="text" class="form-control text-uppercase" id="carrier_address"
+                                       autocomplete="off" value="{{ carrier_obj.name }}">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group col-md-3 col-lg-2">
+                                <label for="vehicle_plate">Placa tracto</label>
+                                <input type="text" class="form-control" id="vehicle_plate" name="vehicle_plate"
+                                       autocomplete="off" value="{{ vehicle_obj.license_plate }}">
+                                <input type="hidden" id="vehicle_id" name="vehicle_id" value="{{ vehicle_obj.id }}">
+                            </div>
+                            <div class="form-group col-md-3 col-lg-2">
+                                <label for="license_driver">Licencia</label>
+                                <input type="text" class="form-control" id="license_driver" name="license_driver"
+                                       autocomplete="off" value="{{ driver_obj.n_license }}">
+                            </div>
+                            <div class="form-group col-md-6 col-lg-4">
+                                <label for="driver_name">Conductor</label>
+                                <input type="text" class="form-control" id="driver_name" name="driver_name"
+                                       autocomplete="off" value="{{ driver_obj.names }}">
+                                <input type="hidden" id="driver_id" name="driver_id" value="{{ driver_obj.id }}">
+                            </div>
+                            <div class="form-group col-md-6 col-lg-2">
+                                <label for="emit_date">Fecha de despacho</label>
+                                <input type="date" class="form-control" id="emit_date" name="emit_date" value="{{ formatdate }}">
+                            </div>
+                            <div class="form-group col-md-6 col-lg-2">
+                                <label for="emit_hour">Hora</label>
+                                <input type="time" class="form-control" id="emit_hour" name="emit_hour" value="{{ formattime }}">
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-            <div class="modal-footer bg-light p-2">
-                <button type="button" class="btn btn-secondary font-weight-light" data-dismiss="modal">Cerrar</button>
-                &nbsp;
-                <button id="btn-save-picking" type="submit" class="btn btn-primary font-weight-light">Registrar Picking
-                </button>
+
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="picking-section-title">
+                        <i class="fas fa-clipboard-list mr-2"></i>Carga de las guías
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-sm mb-0 picking-detail-table">
+                            <thead>
+                            <tr class="text-uppercase small text-center">
+                                <th>Lote</th>
+                                <th class="text-right">Und. (caja)</th>
+                                <th class="text-right">Und. (und)</th>
+                                <th class="text-right">Und. base</th>
+                                <th class="text-right pr-3">Kilos</th>
+                            </tr>
+                            </thead>
+                            <tbody id="detail-picking">
+                            {% for product_id, product_data in details_product.items %}
+                                <tr class="main" product="{{ product_id }}">
+                                    <td colspan="5" class="product-band">
+                                        {% if product_data.product_code %}
+                                            <span class="badge badge-primary mr-2">{{ product_data.product_code }}</span>
+                                        {% endif %}
+                                        {{ product_data.product_name }}
+                                    </td>
+                                </tr>
+                                {% for detail in product_data.details %}
+                                    <tr class="tr-products" batch_id="{{ detail.batch_id }}"
+                                        guide_detail="{{ detail.guide_detail }}" guide="{{ detail.guide }}">
+                                        <td class="text-center item-batch font-weight-bold">{{ detail.batch|default:"-" }}</td>
+                                        <td class="text-right">{{ detail.quantity_box }}</td>
+                                        <td class="text-right">{{ detail.quantity_unit }}</td>
+                                        <td class="text-right item-quantity" quantity="{{ detail.quantity }}" unit="{{ detail.unit_id }}">
+                                            {{ detail.quantity|replace_round_separator }} UND
+                                        </td>
+                                        <td class="text-right pr-3 item-weight">{{ detail.weight|replace_round_separator }}</td>
+                                    </tr>
+                                {% endfor %}
+                                <tr class="subtotal">
+                                    <td colspan="3" class="text-right">Subtotal</td>
+                                    <td class="text-right">{{ product_data.total_quantity|replace_round_separator }} UND</td>
+                                    <td class="text-right pr-3">{{ product_data.total_weight|replace_round_separator }}</td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">Las guías no tienen productos.</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="picking-section-title d-flex flex-wrap align-items-center justify-content-between">
+                        <span><i class="fas fa-warehouse mr-2"></i>Reserva de productos</span>
+                        <span class="font-weight-normal">{{ store_obj.name }}</span>
+                    </div>
+                    <div class="px-3 pt-3 pb-0">
+                        <p class="mb-2 small text-muted">
+                            Solo aparecen productos con stock y lotes disponibles en este almacén.
+                        </p>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0" id="table-products-reserve">
+                            <thead>
+                            <tr class="text-uppercase small">
+                                <th style="width: 42%;">Producto</th>
+                                <th style="width: 28%;">Lote</th>
+                                <th class="text-right" style="width: 15%;">Cantidad (UND)</th>
+                                <th class="text-right pr-3" style="width: 15%;">Kilos</th>
+                            </tr>
+                            </thead>
+                            <tbody id="products-reserve">
+                            <tr>
+                                <td>
+                                    <select class="form-control" id="product-select" name="product">
+                                        <option selected value="0">Seleccione producto</option>
+                                        {% for p in product_set %}
+                                            <option value="{{ p.id }}"
+                                                    data-weight="{{ p.weight }}"
+                                                    data-batches='{{ p.batches|safe }}'
+                                                    data-units='{{ p.units|safe }}'>
+                                                {% if p.code %}{{ p.code }} — {% endif %}{{ p.name }} · {{ p.stock }} UND · {{ p.batch_count }} lote{{ p.batch_count|pluralize:"s" }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                    {% if not product_set %}
+                                        <small class="text-muted d-block mt-1">No hay productos con stock y lotes en {{ store_obj.name }}.</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <select class="form-control" id="batch-select" name="batch">
+                                        <option selected value="0">Seleccione lote</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" autocomplete="off" class="form-control text-right"
+                                           name="quantity" id="quantity-input" placeholder="0" value="">
+                                </td>
+                                <td class="pr-3">
+                                    <input type="text" autocomplete="off" class="form-control text-right"
+                                           name="weight" id="weight-input" placeholder="0.00" value="">
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
-            <div class="mr-3 ml-0" style="
-                    display: none;
-                    position: fixed;
-                    top: 8px;
-                    left: 5px;
-                    background: #bdd9f5;
-                    opacity: 0.5;
-                    width: 100%;
-                    {#height: 46em;#}
-                    !important;bottom: 6px;
-                    padding-right: 65em;
-                    padding-left: 55em;
-                    padding-top: 22em;" id="loading"></div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-dismiss="modal">Cerrar</button>
+                <button id="btn-save-picking" type="submit" class="btn btn-primary font-weight-bold rounded-pill px-4">
+                    <i class="fas fa-save mr-1"></i>Registrar picking
+                </button>
+            </div>
         </form>
     </div>
 </div>
 
+<style>
+    .picking-modal .modal-content { border-radius: 15px; overflow: hidden; }
+    .picking-modal .modal-header {
+        background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);
+        color: #0d47a1;
+    }
+    .picking-modal .modal-title,
+    .picking-modal .modal-header p,
+    .picking-modal .modal-header .close { color: #0d47a1; }
+    .picking-modal .modal-header .close { opacity: 0.8; text-shadow: none; }
+    .picking-modal .modal-body { background: #e8f4f8; }
+    .picking-modal .card { border-radius: 12px; overflow: hidden; }
+    .picking-modal .picking-section-title {
+        background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);
+        color: #0d47a1;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        padding: 0.65rem 1rem;
+    }
+    .picking-modal label {
+        display: block;
+        margin-bottom: 0.25rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #1565c0;
+    }
+    .picking-modal .form-control {
+        border: 1px solid #bbdefb;
+        border-radius: 10px;
+        min-height: 38px;
+        color: #1e293b;
+    }
+    .picking-modal .form-control:focus {
+        border-color: #1565c0;
+        box-shadow: 0 0 0 0.2rem rgba(21, 101, 192, 0.15);
+    }
+    .picking-modal .picking-detail-table thead th,
+    .picking-modal #table-products-reserve thead th {
+        background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);
+        color: #0d47a1;
+        border: 0;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        vertical-align: middle;
+        padding-top: 0.7rem;
+        padding-bottom: 0.7rem;
+    }
+    .picking-modal .table td,
+    .picking-modal .table th { border-color: #bbdefb; vertical-align: middle; }
+    .picking-modal .product-band {
+        background: #e3f2fd;
+        color: #0d47a1;
+        font-weight: 700;
+        text-align: left;
+    }
+    .picking-modal tr.subtotal td {
+        background: #f8fbff;
+        font-weight: 700;
+        color: #0d47a1;
+    }
+    .picking-modal .modal-footer { background: #f8fbff; }
+</style>
 
 <script type="text/javascript">
-
     $('#picking-form').submit(function (e) {
         e.preventDefault();
-        let detailpicking = [];
-        let dataproducts = [];
+        var detailpicking = [];
+        var dataproducts = [];
 
-        $('#products-reserve tr').each(function() {
-            const productSelect = $(this).find('#product-select');
-            const batchSelect = $(this).find('#batch-select');
-            const quantityInput = $(this).find('#quantity-input');
-            const weightInput = $(this).find('#weight-input');
+        $('#products-reserve tr').each(function () {
+            var productSelect = $(this).find('#product-select');
+            var batchSelect = $(this).find('#batch-select');
+            var quantityInput = $(this).find('#quantity-input');
+            var weightInput = $(this).find('#weight-input');
 
             if (productSelect.val() !== '0' && batchSelect.val() !== '0' && quantityInput.val() && weightInput.val()) {
                 dataproducts.push({
@@ -310,31 +292,22 @@
         });
 
         $('#detail-picking tr.main').each(function () {
-            const row = $(this);
-            const product_id = row.attr('product');
-            const productEntry = {
-                product_id: product_id,
+            var row = $(this);
+            var productEntry = {
+                product_id: row.attr('product'),
                 productDetails: []
             };
-            let next = row.next();
+            var next = row.next();
             while (next.length && !next.hasClass('main')) {
                 if (next.hasClass('tr-products')) {
-                    const guide_id = next.attr('guide');
-                    const guide_detail_id = next.attr('guide_detail');
-                    const batchText = next.find('td.item-batch').text().trim();
-                    const batchID = next.attr('batch_id');
-                    const quantity = next.find('td.item-quantity').attr('quantity');
-                    const unitID = next.find('td.item-quantity').attr('unit');
-                    const weightText = next.find('td.item-weight').text().trim().replace(',', '');
-
                     productEntry.productDetails.push({
-                        batch: batchText !== '-' ? batchText : null,
-                        batchID: batchID !== 'None' ? batchID : null,
-                        quantity: parseFloat(quantity) || 0,
-                        unitID: unitID,
-                        weight: parseFloat(weightText) || 0,
-                        guideID: guide_id,
-                        guideDetailID: guide_detail_id,
+                        batch: next.find('td.item-batch').text().trim() !== '-' ? next.find('td.item-batch').text().trim() : null,
+                        batchID: next.attr('batch_id') !== 'None' ? next.attr('batch_id') : null,
+                        quantity: parseFloat(next.find('td.item-quantity').attr('quantity')) || 0,
+                        unitID: next.find('td.item-quantity').attr('unit'),
+                        weight: parseFloat(next.find('td.item-weight').text().trim().replace(',', '')) || 0,
+                        guideID: next.attr('guide'),
+                        guideDetailID: next.attr('guide_detail')
                     });
                 }
                 next = next.next();
@@ -342,11 +315,12 @@
             detailpicking.push(productEntry);
         });
 
-        let data = new FormData($('#picking-form').get(0));
-        console.log(detailpicking);
-        console.log(dataproducts);
+        var data = new FormData($('#picking-form').get(0));
         data.append('detail', JSON.stringify(detailpicking));
         data.append('products_reserve', JSON.stringify(dataproducts));
+
+        var $button = $('#btn-save-picking');
+        $button.prop('disabled', true);
 
         $.ajax({
             url: '/comercial/save_picking/',
@@ -360,97 +334,73 @@
             headers: {"X-CSRFToken": '{{ csrf_token }}'},
             success: function (response, textStatus, xhr) {
                 if (xhr.status === 200) {
-                    toastr.success(response.message, '¡Mensaje!');
+                    toastr.success(response.message, 'Mensaje');
                     $('#modal-picking-create').modal('hide');
-                    $.each(response.guides, function (index, guideID) {
-                        const mainRow = $('#guide_list_unassigned tbody').find('tr[pk="' + guideID + '"]');
-                        const rowspan = parseInt(mainRow.find('td.item-check').attr('rowspan')) || 1;
+                    $.each(response.guides || [], function (index, guideID) {
+                        var mainRow = $('#guide_list_unassigned tbody').find('tr[pk="' + guideID + '"]');
                         mainRow.nextUntil('tr[pk]').remove();
                         mainRow.remove();
                     });
-                    $('#weight_total').text('0');
+                    if (typeof refreshPendingCount === 'function') {
+                        refreshPendingCount();
+                    } else {
+                        $('#weight_total').text('0.00');
+                    }
                 } else {
-                    toastr.error(jqXhr.responseJSON.error, '¡ERROR!');
+                    toastr.error((response && (response.error || response.message)) || 'No se pudo registrar el picking.', 'ERROR');
+                    $button.prop('disabled', false);
                 }
             },
-            error: function (jqXhr, textStatus, xhr) {
-                toastr.error(jqXhr.responseJSON.error, '¡ERROR!');
+            error: function (jqXhr) {
+                var message = 'No se pudo registrar el picking.';
+                if (jqXhr.responseJSON) {
+                    message = jqXhr.responseJSON.error || jqXhr.responseJSON.message || message;
+                }
+                toastr.error(message, 'ERROR');
+                $button.prop('disabled', false);
             }
         });
     });
 
-    // Función para cargar los lotes y unidades cuando se selecciona un producto
-    $('#product-select').change(function() {
-        const selectedOption = $(this).find('option:selected');
-        const productId = $(this).val();
-        
-        //console.log('Selected product ID:', productId);
-        //console.log('Raw batches data:', selectedOption.data('batches'));
-        //console.log('Raw units data:', selectedOption.data('units'));
+    $('#product-select').change(function () {
+        var selectedOption = $(this).find('option:selected');
+        var productId = $(this).val();
 
         if (productId === '0') {
-            $('#batch-select').html('<option selected value="0">Seleccione Lote</option>');
-            $('#unit-select').html('<option selected value="0">Seleccione Unidad</option>');
+            $('#batch-select').html('<option selected value="0">Seleccione lote</option>');
             $('#quantity-input').val('');
+            $('#weight-input').val('');
             return;
         }
 
+        var batches = [];
         try {
-            // Obtener los datos de lotes y unidades del atributo data
-            let batches = [];
-            let units = [];
-            
-            try {
-                const batchesData = selectedOption.data('batches');
-                const unitsData = selectedOption.data('units');
-                
-                if (batchesData) {
-                    batches = typeof batchesData === 'string' ? JSON.parse(batchesData) : batchesData;
-                }
-                if (unitsData) {
-                    units = typeof unitsData === 'string' ? JSON.parse(unitsData) : unitsData;
-                }
-            } catch (e) {
-                console.error('Error parsing data:', e);
+            var batchesData = selectedOption.attr('data-batches');
+            if (batchesData) {
+                batches = JSON.parse(batchesData);
             }
-
-            // Actualizar el select de lotes
-            let batchOptions = '<option selected value="0">Seleccione Lote</option>';
-            if (batches && batches.length > 0) {
-                batches.forEach(function(batch) {
-                    batchOptions += `<option value="${batch.id}" data-quantity="${batch.remaining_quantity || '0'}">Nº ${batch.batch_number} | ${parseInt(batch.remaining_quantity) || '0'} UND | ${batch.expiration_date}</option>`;
-                });
-            }
-            $('#batch-select').html(batchOptions);
-
-            // Actualizar el select de unidades
-            let unitOptions = '<option selected value="0">Seleccione Unidad</option>';
-            if (units && units.length > 0) {
-                units.forEach(function(unit) {
-                    unitOptions += `<option value="${unit.unit__id}">${unit.unit__description}</option>`;
-                });
-            }
-            $('#unit-select').html(unitOptions);
-        } catch (error) {
-            $('#batch-select').html('<option selected value="0">Seleccione Lote</option>');
-            $('#unit-select').html('<option selected value="0">Seleccione Unidad</option>');
+        } catch (e) {
+            batches = [];
         }
+
+        var batchOptions = '<option selected value="0">Seleccione lote</option>';
+        if (batches && batches.length) {
+            batches.forEach(function (batch) {
+                var expiration = batch.expiration_date ? ' · vence ' + batch.expiration_date : '';
+                batchOptions += '<option value="' + batch.id + '" data-quantity="' + (batch.remaining_quantity || '0') + '">' +
+                    'Nº ' + batch.batch_number + ' · ' + (batch.remaining_quantity || '0') + ' UND' + expiration +
+                    '</option>';
+            });
+        }
+        $('#batch-select').html(batchOptions);
+        $('#quantity-input').val('');
+        $('#weight-input').val('');
     });
 
-    /*$('#batch-select').change(function() {
-        const selectedOption = $(this).find('option:selected');
-        const quantity = selectedOption.data('quantity');
-        $('#quantity-input').val(quantity || '');
-    });*/
-
-    $('#quantity-input').keyup(function() {
-        let selectedOption = $('#product-select').find('option:selected');
-        let weight_select = selectedOption.data('weight');
-        let weight = Number(weight_select.replace(',', '.'));
-        let quantity = $(this).val();
-        let weight_total = Number(quantity) * weight
-        $('#weight-input').val(weight_total.toFixed(2))
+    $('#quantity-input').on('keyup change', function () {
+        var weightRaw = $('#product-select option:selected').attr('data-weight') || '0';
+        var weight = Number(String(weightRaw).replace(',', '.')) || 0;
+        var quantity = Number(String($(this).val()).replace(',', '.')) || 0;
+        $('#weight-input').val((quantity * weight).toFixed(2));
     });
-
-
 </script>

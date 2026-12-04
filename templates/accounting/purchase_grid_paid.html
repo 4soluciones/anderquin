@@ -22,86 +22,7 @@
     </tr>
     </thead>
     <tbody>
-    {% for p in dictionary %}
-        <tr pk="{{ p.id }}" class="text-center bill" style="background-color: #e8f5e8;">
-            <td class="align-middle text-center font-weight-bold">
-                <span class="badge badge-success">{{ p.serial }}-{{ p.correlative }}</span>
-            </td>
-            <td class="align-middle text-center">{{ p.order_number|default_if_none:'-' }}</td>
-            <td class="align-middle text-center">{{ p.register_date|date:"d/m/Y" }}</td>
-            <td class="align-middle text-center">{{ p.expiration_date|date:"d/m/Y" }}</td>
-            <td class="align-middle text-center">
-                <span class="badge badge-success">
-                    <i class="fas fa-check"></i> PAGADA
-                </span>
-            </td>
-            <td class="align-middle text-right">
-                <div class="input-icon">
-                    <input type="text" readonly
-                           style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb" 
-                           class="form-control form-control-sm font-weight-bold text-right total"
-                           value="{{ p.bill_total|thousands_separator }}">
-                    <i class="change-money font-weight-bold">S/</i>
-                </div>
-            </td>
-            <td class="align-middle text-right">
-                <div class="input-icon">
-                    <input type="text" readonly
-                           style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb" 
-                           class="form-control form-control-sm font-weight-bold text-right total"
-                           value="0.00">
-                    <i class="change-money font-weight-bold">S/</i>
-                </div>
-            </td>
-            <td class="align-middle text-center text-success font-weight-bold p-0" colspan="4">
-                {% if p.has_payment == False %}
-                    <span class="badge badge-warning">SIN PAGOS REGISTRADOS</span>
-                {% else %}
-                    <table class="table table-bordered table-sm mb-0 items-pay">
-                        <tbody>
-                        {% for l in p.loan_payment_set %}
-                            <tr class="p-0 m-0 text-center" style="background-color: #f8f9fa;">
-                                <td class="align-middle text-center p-0 m-0 item-pay" style="width: 18.8%;">
-                                    <div class="input-icon">
-                                        <input type="text" readonly
-                                               style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb" 
-                                               class="form-control form-control-sm font-weight-bold text-right"
-                                               value="{{ l.pay|thousands_separator }}">
-                                        <i class="change-money font-weight-bold">S/</i>
-                                    </div>
-                                </td>
-                                <td class="align-middle text-center p-0 m-0" style="width: 18.8%;">{{ l.date|date:"d/m/y" }}</td>
-                                <td class="align-middle text-center p-0 m-0" style="width: 18.8%;">
-                                    <div class="row">
-                                        <div class="col-8 text-right">{{ l.operation_code }}</div>
-                                        {% if l.payment_method != 'C' %}
-                                            <div class="col-4">
-                                                <button type="button" class="btn btn-sm btn-show-file"
-                                                        data-toggle="modal"
-                                                        data-target="#fileModal"
-                                                        onclick="loadFile('{{ l.file.url }}', {{ l.id }})">
-                                                    <i class="fas fa-file"></i>
-                                                </button>
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                                <td class="align-middle text-center" style="font-size: 0.8em">
-                                    {{ l.observation|upper|default_if_none:'-' }}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
-                {% endif %}
-            </td>
-            <td class="align-middle text-center button-pay p-1">
-                <span class="badge badge-success">
-                    <i class="fas fa-check-circle"></i> COMPLETADA
-                </span>
-            </td>
-        </tr>
-    {% endfor %}
+    {% include 'accounting/_purchase_bill_rows.html' %}
     </tbody>
 </table>
 
@@ -186,5 +107,15 @@
 
     .table-hover tbody tr:hover {
         background-color: #e8f5e8 !important;
+    }
+
+    .deposit-group-row td.deposit-group-ref {
+        box-shadow: inset 4px 0 0 #1565c0;
+    }
+
+    .deposit-pay-cell {
+        background: #e3f2fd !important;
+        border-left: 1px solid #bbdefb;
+        border-right: 1px solid #bbdefb;
     }
 </style>

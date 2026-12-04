@@ -81,6 +81,7 @@ urlpatterns = [
     path('get_buys_by_contract/', login_required(get_buys_by_contract), name='get_buys_by_contract'),
     path('check_oc_update/', login_required(check_oc_update), name='check_oc_update'),
     path('save_update_contract/', login_required(save_update_contract), name='save_update_contract'),
+    path('update_contract_status/', update_contract_status, name='update_contract_status'),
 
     # ASIGNAR ALMACEN
     # path('assign_store_modal/', assign_store_modal, name='assign_store_modal'),
@@ -103,6 +104,8 @@ urlpatterns = [
 
     # REPORT CONTRACTS DETAIL
     path('contracts_detail/', login_required(report_contracts), name='contracts_detail'),
+    path('contracts_detail/pdf/', login_required(export_contracts_detail_pdf), name='contracts_detail_pdf'),
+    path('contracts_detail/excel/', login_required(export_contracts_detail_excel), name='contracts_detail_excel'),
     path('save_warranty_payment/', login_required(save_warranty_payment), name='save_warranty_payment'),
 
     # CREDIT NOTE

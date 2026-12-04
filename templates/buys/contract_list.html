@@ -6,90 +6,62 @@
 
 {% block body %}
 
-    <div class="container-fluid py-2 roboto-condensed-regular bg-light" style="min-height: 100vh;">
-        <div class="card border-0 shadow-lg mb-4 overflow-hidden" style="border-radius: 15px;">
-            <div class="card-body border-bottom py-2 py-md-3" style="background-color: #f8f9fa;">
-                <div class="row align-items-center no-gutters">
-                    <div class="col-lg-2 pt-3 ml-3">
-
+    <div class="container-fluid py-2 px-2 px-md-3 roboto-condensed-regular bg-light contract-page" style="min-height: 100vh;">
+        <div class="card card-contract-title m-1 m-md-2 border-0 shadow-lg overflow-hidden" style="border-radius: 15px; background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
+            <div class="card-body py-3">
+                <div class="row align-items-center">
+                    <div class="col-12 col-lg-5 mb-3 mb-lg-0">
+                        <div class="d-flex align-items-center">
+                            <i class="fa fa-file-contract text-primary mr-3 ml-1" style="font-size: 2rem;"></i>
+                            <div>
+                                <h4 class="mb-0 text-primary font-weight-bold roboto-condensed-regular">LISTADO DE CONTRATOS</h4>
+                                <small class="text-muted d-block">Pendientes, terminados y estado del contrato</small>
+                            </div>
+                        </div>
                     </div>
-                    <div class="col-lg-8 text-center pt-2">
-                        <h2 class="font-weight-bold roboto-condensed-regular"> LISTADO DE CONTRATOS</h2>
+                    <div class="col-12 col-lg-7">
+                        <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-lg-end">
+                            <div class="contract-year-scroll mb-2 mb-md-0 mr-md-2">
+                                {% for y in years %}
+                                    <button type="button"
+                                            class="btn btn-sm contract-year-btn {% if y == last_year %}active{% endif %}"
+                                            data-year="{{ y }}">{{ y }}</button>
+                                {% endfor %}
+                            </div>
+                            <button type="button" onclick="showModalCreateContract('modal_contract_create')"
+                                    class="btn btn-outline-primary btn-sm btn-sales-rounded border-2 text-nowrap">
+                                <i class="fas fa-plus mr-1"></i>Nuevo contrato
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
-
-            <div class="card-body p-0 roboto-condensed-regular" style="background-color: #f8f9fa;">
-            <ul class="nav nav-tabs" id="multi-tab" role="tablist">
-                {% for y in years %}
-                    <li class="nav-item">
-                        <a class="nav-link {% if y == last_year %}active{% endif %}"
-                           id="purchase-list-tab-{{ y }}"
-                           data-toggle="pill"
-                           href="#"
-                           role="tab"
-                           aria-controls="purchase-without-bill"
-                           aria-selected="true"
-                           onclick="get_contract_list('{{ y }}')">
-                            {{ y }}
-                        </a>
-                    </li>
-                {% endfor %}
-            </ul>
         </div>
 
-
-        {#        <div class="card-body p-0 roboto-condensed-regular">#}
-        {#            <ul class="nav nav-tabs" id="multi-tab" role="tablist">#}
-        {#                <li class="nav-item">#}
-        {#                    <a class="nav-link active" id="purchase-list-tab" data-toggle="pill"#}
-        {#                       href="#purchase-without-bill" role="tab" aria-controls="purchase-without-bill"#}
-        {#                       aria-selected="true">PENDIENTES</a>#}
-        {#                </li>#}
-        {#                <li class="nav-item">#}
-        {#                    <a class="nav-link" id="bill-purchase-tab" data-toggle="pill"#}
-        {#                       href="#purchase-with-bill" role="tab" aria-controls="purchase-with-bill"#}
-        {#                       aria-selected="false">COMPLETADOS</a>#}
-        {#                </li>#}
-        {#            </ul>#}
-        {#        </div>#}
-
-        <div class="tab-content" id="multi-tabContent">
-            <div class="tab-pane active" id="purchase-without-bill" role="tabpanel"
-                 aria-labelledby="purchase-list-tab">
-                <div class="card-body pt-2 pb-0">
-                    <div class="row pl-2">
-                        <button type="button" onclick="showModalCreateContract('modal_contract_create')"
-                                class="btn btn-outline-success border-2" style="border-radius: 12px;"><i class="fas fa-file-contract"></i>
-                            NUEVO CONTRATO
+        <div class="card m-1 m-md-2 border-0 shadow-lg overflow-hidden" style="border-radius: 15px;">
+            <div class="card-header py-2 px-3 border-0" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
+                <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between">
+                    <h6 class="mb-2 mb-md-0 font-weight-bold text-dark roboto-condensed-regular">
+                        <i class="fa fa-list-alt mr-2"></i>CONTRATOS
+                    </h6>
+                    <div class="contract-status-filters" role="group" aria-label="Filtro de estado">
+                        <button type="button" class="btn btn-sm contract-status-filter {% if status_filter == 'P' %}active{% endif %}" data-status="P">
+                            Pendientes <span class="badge badge-light ml-1" id="count-P">{{ status_counts.P }}</span>
+                        </button>
+                        <button type="button" class="btn btn-sm contract-status-filter {% if status_filter == 'C' %}active{% endif %}" data-status="C">
+                            Terminados <span class="badge badge-light ml-1" id="count-C">{{ status_counts.C }}</span>
+                        </button>
+                        <button type="button" class="btn btn-sm contract-status-filter {% if status_filter == 'ALL' %}active{% endif %}" data-status="ALL">
+                            Todos <span class="badge badge-light ml-1" id="count-ALL">{{ status_counts.ALL }}</span>
                         </button>
                     </div>
                 </div>
-                <div class="card-body pt-0">
-                    <div class="row mt-1">
-                        <div id="file-list-grid" class="table-responsive small">
-                            <div id="client-grid-list">{% include "buys/contract_grid_list.html" %}</div>
-                        </div>
-                    </div>
+            </div>
+            <div class="card-body p-2 p-md-3 bg-light">
+                <div id="file-list-grid" class="table-responsive">
+                    <div id="client-grid-list">{% include "buys/contract_grid_list.html" %}</div>
                 </div>
             </div>
-
-            <div class="tab-pane fade" id="purchase-with-bill" role="tabpanel"
-                 aria-labelledby="bill-purchase-tab">
-                <div class="card-body p-2">
-                    <div class="container">
-                        <div class="text-center">
-                            <h4 class="font-weight-bold">CONTRATOS COMPLETADOS</h4>
-                        </div>
-                    </div>
-                    <div class="row mb-1 mt-0">
-                        <div class="col-lg-12">
-                            {#                            <div id="purchases-with-bill-grid">{% include "accounting/purchase_grid_list_bill_finances.html" %}</div>#}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
         </div>
     </div>
 
@@ -145,8 +117,91 @@
         .btn-outline-primary, .btn-outline-success, .btn-outline-warning, .btn-outline-danger, .btn-outline-secondary {
             border-width: 2px;
         }
-        .btn-outline-success {
+        .btn-sales-rounded,
+        .btn-outline-primary,
+        .btn-outline-success,
+        .btn-outline-warning {
             border-radius: 12px !important;
+        }
+        .card-contract-title .text-primary { color: #0d47a1 !important; }
+        .card-contract-title .text-muted { color: #1565c0 !important; }
+        .card-contract-title .fa { color: #0d47a1 !important; }
+        .card-contract-title .btn-outline-primary {
+            border-color: #0d47a1;
+            color: #0d47a1;
+            background: #fff;
+        }
+        .card-contract-title .btn-outline-primary:hover {
+            background-color: #0d47a1;
+            border-color: #0d47a1;
+            color: #fff;
+        }
+        .contract-year-scroll {
+            display: flex;
+            gap: 0.35rem;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 2px;
+        }
+        .contract-year-btn {
+            border-radius: 12px !important;
+            border: 2px solid #0d47a1;
+            color: #0d47a1;
+            background: #fff;
+            font-weight: 700;
+            min-width: 64px;
+            flex: 0 0 auto;
+        }
+        .contract-year-btn.active,
+        .contract-year-btn:hover {
+            background: #0d47a1;
+            color: #fff;
+        }
+        .contract-status-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+        }
+        .contract-status-filter {
+            border-radius: 12px !important;
+            border: 2px solid #90caf9;
+            background: #fff;
+            color: #0d47a1;
+            font-weight: 700;
+        }
+        .contract-status-filter.active,
+        .contract-status-filter:hover {
+            background: #0d47a1;
+            border-color: #0d47a1;
+            color: #fff;
+        }
+        .contract-status-filter.active .badge,
+        .contract-status-filter:hover .badge {
+            color: #0d47a1;
+        }
+        .contract-status-select {
+            min-width: 8.5rem;
+            border-radius: 8px;
+            border-color: #90caf9;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #0d47a1;
+        }
+        .contract-detail-head th {
+            background: #e3f2fd !important;
+            color: #0d47a1 !important;
+            border-color: #bbdefb !important;
+            font-weight: 600;
+        }
+        @media (max-width: 768px) {
+            .contract-page .card-body { padding: 0.75rem; }
+            .card-contract-title h4 { font-size: 1.15rem; }
+            .contract-status-filter,
+            .contract-year-btn,
+            .card-contract-title .btn { width: auto; }
+        }
+        @media (max-width: 576px) {
+            .contract-status-filters .btn { flex: 1 1 auto; }
         }
     </style>
 
@@ -166,6 +221,8 @@
         ]
 
         let old_timestamp = null;
+        let currentContractYear = '{{ last_year|default:"" }}';
+        let currentContractStatus = '{{ status_filter|default:"ALL" }}';
 
         let today = new Date();
         let hh = String(today.getHours()).padStart(2, '0');
@@ -458,8 +515,8 @@
                 let _date_quota = '{{ date_now }}';
 
                 $('.dates-quotas').append(
-                    '<div class="card mb-2 main-dates" style="border-color: #848d9f">' +
-                    '<div class="card-header pt-1 pb-1">' +
+                    '<div class="card mb-2 main-dates" style="border-color: #bbdefb; border-radius: 12px; overflow: hidden;">' +
+                    '<div class="card-header pt-1 pb-1" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">' +
                     '<div class="row">' +
                     '<div class="col-sm-2 col-md-2 col-lg-2 text-left item-number">' +
                     '<label for="date-quota" class="mt-2 font-weight-bold">' + 'FECHA DE ENTREGA ' + _number + '</label>' +
@@ -473,7 +530,7 @@
                     '<div class="card-body p-1">' +
                     '<table id="table-date-' + _number + '" class="table table-hover table-sm align-content-center table-bordered mb-0">' +
                     '<thead>' +
-                    '<tr class="text-center text-white" style="background: #1a77c8">' +
+                    '<tr class="text-center contract-detail-head">' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 8%;">' + 'Item' + '</th>' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 40%;">' + 'Producto' + '</th>' +
                     '<th scope="col" class="align-middle font-weight-normal" style="width: 12%;">' + 'Tipo UND' + '</th>' +
@@ -1040,7 +1097,62 @@
         });
 
 
-        function get_contract_list(year) {
+        $(document).on('click', '.contract-year-btn', function () {
+            $('.contract-year-btn').removeClass('active');
+            $(this).addClass('active');
+            get_contract_list($(this).attr('data-year'), currentContractStatus);
+        });
+
+        $(document).on('click', '.contract-status-filter', function () {
+            $('.contract-status-filter').removeClass('active');
+            $(this).addClass('active');
+            get_contract_list(currentContractYear, $(this).attr('data-status'));
+        });
+
+        $(document).on('change', '.contract-status-select', function () {
+            let $select = $(this);
+            let pk = $select.attr('data-pk');
+            let status = $select.val();
+            let previous = $select.attr('data-current');
+            $select.prop('disabled', true);
+            $.ajax({
+                url: '/buys/update_contract_status/',
+                type: 'POST',
+                dataType: 'json',
+                data: {pk: pk, status: status},
+                headers: {'X-CSRFToken': '{{ csrf_token }}'},
+                success: function (response) {
+                    $select.prop('disabled', false);
+                    if (response.success) {
+                        toastr.success(response.message);
+                        $select.attr('data-current', status);
+                        if (!$select.closest('#modal-contract-update').length) {
+                            get_contract_list(currentContractYear, currentContractStatus);
+                        }
+                    } else {
+                        toastr.error(response.message || 'No se pudo cambiar el estado.');
+                        $select.val(previous);
+                    }
+                },
+                error: function (xhr) {
+                    $select.prop('disabled', false);
+                    $select.val(previous);
+                    let message = 'No se pudo cambiar el estado.';
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        message = xhr.responseJSON.message;
+                    }
+                    toastr.error(message);
+                }
+            });
+        });
+
+        function get_contract_list(year, status) {
+            if (year) {
+                currentContractYear = year;
+            }
+            if (status) {
+                currentContractStatus = status;
+            }
             const fileListGrid = document.getElementById('file-list-grid');
             if (fileListGrid) {
                 fileListGrid.innerHTML = `
@@ -1056,12 +1168,17 @@
                     'Content-Type': 'application/json',
                     'X-CSRFToken': '{{ csrf_token }}'
                 },
-                body: JSON.stringify({year: year})
+                body: JSON.stringify({year: currentContractYear, status: currentContractStatus})
             })
                 .then(response => response.json())
                 .then(data => {
                     if (fileListGrid) {
                         fileListGrid.innerHTML = data.grid;
+                    }
+                    if (data.counts) {
+                        $('#count-P').text(data.counts.P);
+                        $('#count-C').text(data.counts.C);
+                        $('#count-ALL').text(data.counts.ALL);
                     }
                 })
                 .catch(error => {

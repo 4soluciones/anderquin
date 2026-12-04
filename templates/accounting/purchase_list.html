@@ -69,6 +69,10 @@
         <div class="modal-dialog modal-xl" id="pay-purchase"></div>
     </div>
 
+    <div class="modal fade" id="modal-grouped-payment" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-xl" id="grouped-pay-body"></div>
+    </div>
+
     <style>
         .form-control:focus {
             box-shadow: 0 0 0 0.2rem rgba(30, 58, 95, 0.25);
@@ -85,6 +89,7 @@
             <div class="modal-content bg-light">
                 <div class="modal-header">
                     <input type="hidden" id="loan_payment" value="">
+                    <input type="hidden" id="file_kind" value="loan">
                     <h5 class="modal-title col-sm-6" id="fileModalLabel">Archivo Subido</h5>
                     <div class="col-sm-5">
                         <button type="button" id="btn_edit_container" class=" btn-sm btn btn-outline-info">Editar
@@ -264,12 +269,161 @@
             });
         });
 
-        function loadFile(fileUrl, loanPayment) {
+        function formatSelectionMoney(value) {
+            let amount = Number(value || 0);
+            return amount.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+
+        function parseMoney(value) {
+            if (typeof value === 'number') {
+                return Math.round(value * 100) / 100;
+            }
+            let text = String(value || '').trim().replace(/\s/g, '');
+            if (!text) {
+                return 0;
+            }
+            let hasComma = text.indexOf(',') >= 0;
+            let hasDot = text.indexOf('.') >= 0;
+            if (hasComma && hasDot) {
+                if (text.lastIndexOf(',') > text.lastIndexOf('.')) {
+                    text = text.replace(/\./g, '').replace(',', '.');
+                } else {
+                    text = text.replace(/,/g, '');
+                }
+            } else if (hasComma) {
+                let parts = text.split(',');
+                if (parts.length === 2 && parts[1].length > 0 && parts[1].length <= 2) {
+                    text = parts[0].replace(/\./g, '') + '.' + parts[1];
+                } else {
+                    text = text.replace(/,/g, '');
+                }
+            }
+            let amount = parseFloat(text);
+            if (isNaN(amount)) {
+                return 0;
+            }
+            return Math.round(amount * 100) / 100;
+        }
+
+        function refreshGroupedSelection() {
+            let total = 0;
+            let count = 0;
+            $('#table-list-purchase .bill-check:checked').each(function () {
+                total += parseMoney($(this).attr('data-missing'));
+                count += 1;
+            });
+            $('#selected-pay-total').text('S/ ' + formatSelectionMoney(total));
+            $('#btn-grouped-pay').prop('disabled', count < 1);
+            let pending = $('#table-list-purchase .bill-check').length;
+            let checked = $('#table-list-purchase .bill-check:checked').length;
+            $('#check-all-pending').prop('checked', pending > 0 && pending === checked);
+        }
+
+        $(document).on('change', '#check-all-pending', function () {
+            $('#table-list-purchase .bill-check').prop('checked', $(this).prop('checked'));
+            refreshGroupedSelection();
+        });
+
+        $(document).on('change', '.bill-check', function () {
+            refreshGroupedSelection();
+        });
+
+        $(document).on('click', '#btn-grouped-pay', function () {
+            let ids = [];
+            $('#table-list-purchase .bill-check:checked').each(function () {
+                ids.push($(this).val());
+            });
+            if (ids.length < 1) {
+                toastr.warning('Seleccione al menos una factura', 'Mensaje');
+                return;
+            }
+            $.ajax({
+                url: '/accounting/get_grouped_payment/',
+                type: 'GET',
+                dataType: 'json',
+                data: {'ids': ids.join(',')},
+                success: function (response) {
+                    $('#grouped-pay-body').html(response.grid);
+                    $('#modal-grouped-payment').modal('show');
+                },
+                error: function (jqXhr) {
+                    let message = 'No se pudo abrir el depósito';
+                    if (jqXhr.responseJSON) {
+                        message = jqXhr.responseJSON.message || jqXhr.responseJSON.error || message;
+                    }
+                    toastr.error(message, 'Mensaje');
+                }
+            });
+        });
+
+        function distributeGroupedDeposit() {
+            let left = parseMoney($('#deposit_total').val());
+            $('#grouped-bills-body .grouped-bill-row').each(function () {
+                let missing = parseMoney($(this).attr('data-missing'));
+                let apply = 0;
+                if (left > 0) {
+                    apply = Math.min(missing, left);
+                    left = Math.round((left - apply) * 100) / 100;
+                }
+                $(this).find('.apply-preview').text(formatSelectionMoney(apply));
+                $(this).css('opacity', apply === 0 ? 0.45 : 1);
+            });
+        }
+
+        $(document).on('input', '#deposit_total', function () {
+            distributeGroupedDeposit();
+        });
+
+        $(document).on('submit', '#grouped-payment-form', function (event) {
+            event.preventDefault();
+            let deposit = parseMoney($('#deposit_total').val());
+            let maxTotal = parseMoney($('#grouped_total_missing').val());
+            if (!deposit || deposit <= 0) {
+                toastr.warning('Ingrese el monto del depósito', 'Mensaje');
+                return;
+            }
+            if (Math.round(deposit * 100) > Math.round(maxTotal * 100)) {
+                toastr.warning('El monto no puede ser mayor al saldo seleccionado', 'Mensaje');
+                return;
+            }
+            if (!$('#grouped_way_to_pay').val()) {
+                toastr.warning('Seleccione el tipo de pago', 'Mensaje');
+                return;
+            }
+            let data = new FormData(this);
+            data.set('deposit_total', deposit.toFixed(2));
+            $('#btn-save-grouped').prop('disabled', true);
+            $.ajax({
+                url: '/accounting/new_grouped_payment/',
+                type: 'POST',
+                data: data,
+                cache: false,
+                processData: false,
+                contentType: false,
+                success: function (response) {
+                    $('#modal-grouped-payment').modal('hide');
+                    toastr.success(response.message, '¡Bien hecho!');
+                    $('#btn-save-grouped').prop('disabled', false);
+                    $('#id_btn_show').trigger('click');
+                },
+                error: function (jqXhr) {
+                    let message = 'No se pudo registrar el depósito';
+                    if (jqXhr.responseJSON) {
+                        message = jqXhr.responseJSON.error || jqXhr.responseJSON.message || message;
+                    }
+                    toastr.error(message, 'Error');
+                    $('#btn-save-grouped').prop('disabled', false);
+                }
+            });
+        });
+
+        function loadFile(fileUrl, loanPayment, kind) {
             var fileContainer = document.getElementById("fileContainer");
             fileContainer.innerHTML = '';
             document.getElementById("loan_payment").value = loanPayment;
+            document.getElementById("file_kind").value = kind || 'loan';
             //console.log(fileUrl)
-            if (fileUrl === '/mediafiles/img/image_placeholder.jpg') {
+            if (!fileUrl || fileUrl === '/mediafiles/img/image_placeholder.jpg') {
                 fileContainer.innerHTML = '<p>No se subio ningun archivo.</p>';
                 return;
             }
@@ -328,6 +482,7 @@
                 var formData = new FormData();
                 formData.append('file', file);
                 formData.append('loan_payment', loanPayment);
+                formData.append('file_kind', document.getElementById('file_kind').value || 'loan');
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', '/accounting/edit_file/', true);
 

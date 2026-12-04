@@ -778,6 +778,7 @@ def export_excel_purchases_report(request):
         
         center_alignment = Alignment(horizontal='center', vertical='center')
         right_alignment = Alignment(horizontal='right', vertical='center')
+        supplier_alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
         
         thin_border = Border(
             left=Side(style='thin'),
@@ -915,6 +916,13 @@ def export_excel_purchases_report(request):
             for col in range(1, 9):
                 ws.cell(row=row, column=col).font = data_font
                 ws.cell(row=row, column=col).alignment = center_alignment
+
+            # El nombre del proveedor puede ser largo: se ajusta dentro de la celda
+            ws.cell(row=row, column=8).alignment = supplier_alignment
+            supplier_name = supplier_obj.business_name or ''
+            chars_per_line = 40
+            line_count = max(1, (len(supplier_name) + chars_per_line - 1) // chars_per_line)
+            ws.row_dimensions[row].height = 18 * line_count
             
             # Alternar colores de fila (blanco y amarillo claro)
             # La fila 8 es par (índice 0), así que empezamos con amarillo claro
@@ -952,7 +960,8 @@ def export_excel_purchases_report(request):
             ws.cell(row=total_row, column=col).alignment = center_alignment
         
         # Ajustar ancho de columnas y altura de fila de encabezado
-        column_widths = [12, 15, 12, 12, 15, 12, 12, 20]
+        # La columna PROVEEDOR es más ancha para que el nombre quepa completo
+        column_widths = [12, 15, 12, 12, 15, 12, 12, 42]
         for i, width in enumerate(column_widths, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         

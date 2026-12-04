@@ -1,0 +1,127 @@
+{% load operations %}
+{% load l10n %}
+<div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+    <div class="modal-header border-0 py-3 px-4" style="background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%);">
+        <div class="container-fluid px-0">
+            <div class="row align-items-center">
+                <div class="col pr-4">
+                    <h5 class="modal-title text-white roboto-condensed-regular font-weight-bold mb-1">
+                        <i class="fas fa-layer-group mr-2"></i>Un depósito para varias facturas
+                    </h5>
+                    <p class="mb-0 text-white-50 small">{{ supplier.name }}</p>
+                    <p class="mb-0 text-white font-weight-bold" style="font-size: 1.2rem;">
+                        {{ bill_count }} facturas · saldo S/ {{ total_missing|thousands_separator }}
+                    </p>
+                </div>
+                <div class="col-auto pl-3">
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close" style="opacity: 1; font-size: 1.5rem;">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-body roboto-condensed-regular" style="background-color: #f8fbff;">
+        <form id="grouped-payment-form" method="POST">
+            {% csrf_token %}
+            <p class="small text-muted mb-3">
+                El banco registra un solo movimiento. En el listado, la fecha, el número de operación y el voucher se muestran una vez para todo el grupo.
+                Si el monto es menor al saldo, se aplica primero a la factura que vence antes. El botón Pagar de cada factura sigue disponible.
+            </p>
+            <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered mb-0" style="background: #fff;">
+                    <thead>
+                    <tr class="small text-uppercase text-white" style="background: #1565c0;">
+                        <th>Factura</th>
+                        <th>Emisión</th>
+                        <th>Vencimiento</th>
+                        <th class="text-right">Importe</th>
+                        <th class="text-right">Saldo</th>
+                        <th class="text-right">Se aplica</th>
+                    </tr>
+                    </thead>
+                    <tbody id="grouped-bills-body">
+                    {% for row in rows %}
+                        <tr class="grouped-bill-row" data-missing="{{ row.missing|unlocalize }}">
+                            <td class="align-middle font-weight-bold">
+                                <input type="hidden" name="bill_id" value="{{ row.id }}">
+                                {{ row.serial }}-{{ row.correlative }}
+                            </td>
+                            <td class="align-middle">{{ row.register_date|date:"d/m/Y" }}</td>
+                            <td class="align-middle">{{ row.expiration_date|date:"d/m/Y" }}</td>
+                            <td class="align-middle text-right">{{ row.bill_total|thousands_separator }}</td>
+                            <td class="align-middle text-right">{{ row.missing|thousands_separator }}</td>
+                            <td class="align-middle text-right font-weight-bold apply-preview" style="color: #0d47a1;">{{ row.missing|thousands_separator }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="card border-0 shadow-sm mb-3" style="border-radius: 12px;">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <label class="small font-weight-bold text-muted">Cuenta Anderquin</label>
+                            <select id="grouped_cash" name="cash" class="form-control form-control-sm" style="border-radius: 8px;">
+                                {% for c in all_cashes %}
+                                    <option value="{{ c.id }}">{{ c.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <label class="small font-weight-bold text-muted">Monto del depósito</label>
+                            <div class="input-icon">
+                                <input type="text" id="deposit_total" name="deposit_total" autocomplete="off"
+                                       class="form-control form-control-sm font-weight-bold text-right"
+                                       style="border-radius: 8px; background-color: #e8f5e9;"
+                                       value="{{ total_missing|thousands_separator }}">
+                                <i class="change-money font-weight-bold">S/</i>
+                            </div>
+                            <input type="hidden" id="grouped_total_missing" value="{{ total_missing|unlocalize }}">
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <label class="small font-weight-bold text-muted">Tipo de pago</label>
+                            <select id="grouped_way_to_pay" name="way_to_pay" class="form-control form-control-sm" style="border-radius: 8px;">
+                                <option value="D" selected>Depósito</option>
+                                <option value="E">Contado</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 col-lg-3 mb-3">
+                            <label class="small font-weight-bold text-muted">Fecha de pago</label>
+                            <input type="date" id="grouped_pay_date" name="pay_date" value="{{ date }}"
+                                   class="form-control form-control-sm" style="border-radius: 8px;">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="small font-weight-bold text-muted">Código de operación</label>
+                            <input type="text" name="code_operation" class="form-control form-control-sm" style="border-radius: 8px;">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="small font-weight-bold text-muted">Descripción</label>
+                            <input type="text" name="pay_description" class="form-control form-control-sm" style="border-radius: 8px;"
+                                   value="PAGO AGRUPADO {{ supplier.name }}">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="small font-weight-bold text-muted">Escaneo del depósito</label>
+                            <input type="file" name="file" class="form-control form-control-sm" style="border-radius: 8px;">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">
+                            <label class="small font-weight-bold text-muted">Observación</label>
+                            <input type="text" name="observation" class="form-control form-control-sm" style="border-radius: 8px;"
+                                   placeholder="Se verá una sola vez en el grupo">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-white pt-0 px-0">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal" style="border-radius: 10px;">Cerrar</button>
+                <button type="submit" id="btn-save-grouped" class="btn btn-primary shadow-sm" style="border-radius: 10px;">
+                    <i class="fas fa-save mr-1"></i> Registrar depósito
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

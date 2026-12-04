@@ -1,11 +1,11 @@
 {% load operations %}
 <div class="modal-dialog modal-xl roboto-condensed-regular" role="document">
     <div class="modal-content shadow-lg">
-        <div class="modal-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-bottom: none;">
-            <h4 class="modal-title text-white roboto-condensed-regular font-weight-bold">
+        <div class="modal-header border-0" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
+            <h4 class="modal-title roboto-condensed-regular font-weight-bold" style="color: #0d47a1;">
                 <i class="fas fa-file-invoice-dollar mr-2"></i>GENERAR FACTURA
             </h4>
-            <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close" style="opacity: 0.9;">
+            <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #0d47a1; opacity: 0.9;">
                 <span aria-hidden="true">&times;</span>
             </button>
         </div>
@@ -42,10 +42,10 @@
                 </div>
             </div>
 
-            <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
-                <label class="mt-3 ml-3 font-weight-bold text-uppercase" style="color: #2d3748; font-size: 1.1rem;">
+            <div class="card border-0 shadow-sm overflow-hidden" style="border-radius: 12px;">
+                <div class="py-2 px-3 font-weight-bold text-uppercase" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%); color: #0d47a1; font-size: 0.95rem;">
                     <i class="fas fa-info-circle mr-2"></i>Datos de la factura
-                </label>
+                </div>
                 <div class="card-body pt-2" style="background-color: #ffffff; border-radius: 0 0 8px 8px;">
                     <div class="row">
                         <div class="col-lg-12">
@@ -142,11 +142,11 @@
                                                 </div>
                                                 <div class="col-md-3">
                                                     <label class="small font-weight-bold text-muted text-uppercase mb-1">Desde</label>
-                                                    <input type="date" id="oc_start_date" class="form-control">
+                                                    <input type="date" id="oc_start_date" class="form-control" value="{{ month_start }}">
                                                 </div>
                                                 <div class="col-md-3">
                                                     <label class="small font-weight-bold text-muted text-uppercase mb-1">Hasta</label>
-                                                    <input type="date" id="oc_end_date" class="form-control">
+                                                    <input type="date" id="oc_end_date" class="form-control" value="{{ formatdate }}">
                                                 </div>
                                                 <div class="col-md-2">
                                                     <button type="button" id="btn-search-oc-modal" class="btn btn-primary btn-block shadow-sm">
@@ -227,10 +227,15 @@
                                                 <i class="fas fa-map-marker-alt"></i>
                                             </span>
                                         </div>
-                                        <input type="text" class="form-control" autocomplete="off"
+                                        <input type="text" class="form-control text-uppercase" autocomplete="off"
                                                id="bill_delivery_address" name="bill_delivery_address"
-                                               value="{{ first_address }}">
+                                               placeholder="Dirección de la orden de compra"
+                                               data-auto="{{ first_address|default:'' }}"
+                                               value="{{ first_address|default:'' }}">
                                     </div>
+                                    {% if not is_manual %}
+                                    <small class="form-text text-muted mb-0">Se completa con la dirección de la primera orden de compra. Puede modificarla.</small>
+                                    {% endif %}
                                 </div>
                             </div>
                             <div class="row">
@@ -266,43 +271,48 @@
                                 <hr class="my-auto flex-grow-1" style="border-color: #cbd5e0;">
                             </div>
                             {% if is_manual %}
-                            <div class="row mt-2 mb-3">
-                                <div class="col-sm-12">
-                                    <button type="button" class="btn btn-success btn-sm shadow-sm" id="btn-add-row" style="border-radius: 6px;">
-                                        <i class="fas fa-plus mr-2"></i>Agregar Detalle
-                                    </button>
-                                </div>
+                            <div class="d-flex justify-content-end mb-2">
+                                <button type="button" class="btn btn-primary btn-sm shadow-sm btn-sales-rounded" id="btn-add-row">
+                                    <i class="fas fa-plus mr-1"></i>Agregar detalle
+                                </button>
                             </div>
                             {% endif %}
                             <div class="row mt-2">
-                                <div class="col-sm-12 p-1">
-                                    <div class="card col-sm-12 p-0">
-                                        <table class="table-hover table-sm table-bordered" id="id-table-bill"
-                                               style="width: 100%; border-collapse: separate; border-spacing: 0;">
-                                            <thead class="text-uppercase small text-center">
-                                            <tr class="text-white" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                                <div class="col-12 px-1">
+                                    <div class="table-responsive bill-detail-wrap">
+                                        <table class="table table-hover table-sm table-bordered mb-0" id="id-table-bill">
+                                            <colgroup>
                                                 {% if is_manual %}
-                                                    <th scope="col" class="font-weight-normal" style="width: 45%;">
-                                                        Descripcion
-                                                    </th>
+                                                    <col style="width: 30%;">
                                                 {% else %}
-                                                    <th scope="col" class="font-weight-normal" style="width: 8%;">O/C
-                                                    </th>
-                                                    <th scope="col" class="font-weight-normal" style="width: 37%;">
-                                                        Descripcion
-                                                    </th>
+                                                    <col style="width: 8%;">
+                                                    <col style="width: 30%;">
                                                 {% endif %}
-                                                <th scope="col" class="font-weight-normal" style="width: 10%;">
-                                                    Cantidad
-                                                </th>
-                                                <th scope="col" class="font-weight-normal" style="width: 12%;">Unidad
-                                                </th>
-                                                <th scope="col" class="font-weight-normal" style="width: 10%;">Cant x Units
-                                                </th>
-                                                <th scope="col" class="font-weight-normal" style="width: 10%;">Precio
-                                                </th>
-                                                <th scope="col" class="font-weight-normal" style="width: 13%;">Importe
-                                                </th>
+                                                <col style="width: 11%;">
+                                                <col style="width: 14%;">
+                                                <col style="width: 12%;">
+                                                <col style="width: 12%;">
+                                                <col style="width: {% if is_manual %}14%{% else %}13%{% endif %};">
+                                                {% if is_manual %}
+                                                    <col style="width: 7%;">
+                                                {% endif %}
+                                            </colgroup>
+                                            <thead class="text-uppercase small text-center">
+                                            <tr style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%); color: #0d47a1;">
+                                                {% if is_manual %}
+                                                    <th scope="col">Descripción</th>
+                                                {% else %}
+                                                    <th scope="col">O/C</th>
+                                                    <th scope="col">Descripción</th>
+                                                {% endif %}
+                                                <th scope="col">Cantidad</th>
+                                                <th scope="col">Unidad</th>
+                                                <th scope="col">Cant x Units</th>
+                                                <th scope="col">Precio</th>
+                                                <th scope="col">Importe</th>
+                                                {% if is_manual %}
+                                                    <th scope="col" class="bill-col-action">Acción</th>
+                                                {% endif %}
                                             </tr>
                                             </thead>
                                             <tbody id="bill-details">
@@ -361,12 +371,14 @@
                                                                    value="{{ d.price_unit|safe }}">
                                                         </td>
                                                         <td class="align-middle item-amount">
-                                                            <div class="input-icon">
+                                                            <div class="input-group input-group-sm bill-money">
+                                                                <div class="input-group-prepend">
+                                                                    <span class="input-group-text">S/</span>
+                                                                </div>
                                                                 <input type="text"
                                                                        class="form-control text-right text-uppercase subtotal"
                                                                        placeholder="0.00"
-                                                                       value="{{ d.amount|replace_round }}"><i
-                                                                    class="change-money">S/</i>
+                                                                       value="{{ d.amount|replace_round }}">
                                                             </div>
                                                         </td>
                                                     </tr>
@@ -415,68 +427,56 @@
                                                            value="">
                                                 </td>
                                                 <td class="align-middle item-amount">
-                                                    <div class="input-icon">
+                                                    <div class="input-group input-group-sm bill-money">
+                                                        <div class="input-group-prepend">
+                                                            <span class="input-group-text">S/</span>
+                                                        </div>
                                                         <input type="text"
                                                                class="form-control text-right subtotal"
                                                                placeholder="0.00"
                                                                readonly
-                                                               value=""><i class="change-money">S/</i>
+                                                               value="">
                                                     </div>
                                                 </td>
-                                                <td class="align-middle text-center">
-                                                    <button type="button" class="btn btn-outline-danger btn-sm btn-delete-row">
-                                                        <i class="fas fa-trash"></i>
+                                                <td class="align-middle text-center bill-col-action">
+                                                    <button type="button" class="btn btn-outline-danger btn-delete-row" title="Eliminar línea">
+                                                        <i class="fas fa-trash-alt"></i>
                                                     </button>
                                                 </td>
                                             </tr>
                                             {% endif %}
                                             </tbody>
                                             <tfoot>
-                                            <tr class="text-center">
-                                                <td class="align-middle font-weight-normal text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>Base
-                                                    Imponible
-                                                </td>
+                                            <tr>
+                                                <td class="foot-label text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>Base imponible</td>
                                                 <td class="foot-base">
-                                                    <div class="input-icon">
-                                                        <input type="text"
-                                                               class="form-control text-right text-uppercase total-base-bill font-weight-bold"
-                                                               readonly
-                                                               style="background-color: #e4ece3"
-                                                               value="{{ base_total|replace_round }}"
-                                                               placeholder="0.00"><i class="change-money">S/</i>
+                                                    <div class="input-group input-group-sm bill-money">
+                                                        <div class="input-group-prepend"><span class="input-group-text">S/</span></div>
+                                                        <input type="text" class="form-control text-right total-base-bill font-weight-bold" readonly value="{{ base_total|replace_round }}" placeholder="0.00">
                                                     </div>
                                                 </td>
+                                                {% if is_manual %}<td class="bill-col-action"></td>{% endif %}
                                             </tr>
-                                            <tr class="text-center">
-                                                <td class="align-middle font-weight-normal text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>
-                                                    IGV(18%)
-                                                </td>
+                                            <tr>
+                                                <td class="foot-label text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>IGV (18%)</td>
                                                 <td class="foot-base">
-                                                    <div class="input-icon">
-                                                        <input type="text"
-                                                               class="form-control text-right text-uppercase total-igv-bill font-weight-bold"
-                                                               readonly
-                                                               style="background-color: #e4ece3"
-                                                               value="{{ igv_total|replace_round }}"
-                                                               placeholder="0.00"><i class="change-money">S/</i>
+                                                    <div class="input-group input-group-sm bill-money">
+                                                        <div class="input-group-prepend"><span class="input-group-text">S/</span></div>
+                                                        <input type="text" class="form-control text-right total-igv-bill font-weight-bold" readonly value="{{ igv_total|replace_round }}" placeholder="0.00">
                                                     </div>
                                                 </td>
+                                                {% if is_manual %}<td class="bill-col-action"></td>{% endif %}
                                             </tr>
-                                            <tr class="text-center">
-                                                <td class="align-middle font-weight-normal text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>
-                                                    Importe Total
-                                                </td>
+                                            <tr class="foot-total">
+                                                <td class="foot-label text-right" {% if is_manual %} colspan="5" {% else %} colspan="6"{% endif %}>Importe total</td>
                                                 <td class="foot-base">
-                                                    <div class="input-icon">
-                                                        <input type="text"
-                                                               class="form-control text-right text-uppercase total-bill font-weight-bold"
-                                                               value="{{ bill_total|replace_round }}"
-                                                               placeholder="0.00"><i class="change-money">S/</i>
+                                                    <div class="input-group input-group-sm bill-money">
+                                                        <div class="input-group-prepend"><span class="input-group-text">S/</span></div>
+                                                        <input type="text" class="form-control text-right total-bill font-weight-bold" value="{{ bill_total|replace_round }}" placeholder="0.00">
                                                     </div>
-                                                    <input type="hidden"
-                                                           id="current_total"
-                                                           value="{{ bill_total|replace_round }}">
+                                                    <input type="hidden" id="current_total" value="{{ bill_total|replace_round }}">
                                                 </td>
+                                                {% if is_manual %}<td class="bill-col-action"></td>{% endif %}
                                             </tr>
                                             </tfoot>
                                         </table>
@@ -493,7 +493,7 @@
             <button type="button" class="btn btn-secondary font-weight-light" data-dismiss="modal">
                 <i class="fas fa-times mr-2"></i>Cerrar
             </button>
-            <button id="btn-save-bill" type="button" class="btn btn-primary font-weight-light shadow-sm" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none;">
+            <button id="btn-save-bill" type="button" class="btn btn-primary font-weight-bold shadow-sm btn-sales-rounded">
                 <i class="fas fa-save mr-2"></i>Registrar Factura
             </button>
         </div>
@@ -703,8 +703,8 @@
         
         $input.on('focus', function() {
             $(this).css({
-                'border-color': '#667eea',
-                'box-shadow': '0 0 0 0.2rem rgba(102, 126, 234, 0.25)'
+                'border-color': '#1e88e5',
+                'box-shadow': '0 0 0 0.2rem rgba(30, 136, 229, 0.25)'
             });
         });
         
@@ -954,11 +954,15 @@
                             if (current_oc_ids.includes(p.id.toString())) {
                                 checked = 'checked';
                             }
+                            let deliveryAddress = String(p.delivery_address || '')
+                                .replace(/&/g, '&amp;')
+                                .replace(/"/g, '&quot;')
+                                .replace(/</g, '&lt;');
 
                             html += `
                                 <tr class="${checked ? 'bg-soft-primary' : ''}">
                                     <td class="text-center">
-                                        <input type="checkbox" class="check-oc-modal" data-id="${p.id}" data-number="${p.bill_number}" ${checked}>
+                                        <input type="checkbox" class="check-oc-modal" data-id="${p.id}" data-number="${p.bill_number}" data-address="${deliveryAddress}" ${checked}>
                                     </td>
                                     <td class="font-weight-bold text-dark">${p.bill_number}</td>
                                     <td>${p.date}</td>
@@ -985,12 +989,62 @@
 
         if (isChecked) {
             $tr_parent.addClass('bg-soft-primary');
+            fillDeliveryFromPurchase($(this).attr('data-address') || '');
             addOCToDetails(ocId);
         } else {
             $tr_parent.removeClass('bg-soft-primary');
+            let removedAddress = String($(this).attr('data-address') || '').trim();
             removeOCFromDetails(ocId);
+            replaceAutoDelivery(removedAddress);
         }
     });
+
+    function fillDeliveryFromPurchase(address) {
+        let $field = $('#bill_delivery_address');
+        if ($field.data('manual')) {
+            return;
+        }
+        let current = String($field.val() || '').trim();
+        let incoming = String(address || '').trim();
+        if (!current && incoming) {
+            $field.val(incoming);
+            $field.attr('data-auto', incoming);
+        }
+    }
+
+    $(document).off('input', '#bill_delivery_address').on('input', '#bill_delivery_address', function () {
+        $(this).data('manual', true);
+    });
+
+    function replaceAutoDelivery(removedAddress) {
+        let $field = $('#bill_delivery_address');
+        if ($field.data('manual')) {
+            return;
+        }
+        let current = String($field.val() || '').trim();
+        let auto = String($field.attr('data-auto') || '').trim();
+        if (!current || current.toUpperCase() !== String(removedAddress || '').trim().toUpperCase()) {
+            return;
+        }
+        if (auto && current.toUpperCase() !== auto.toUpperCase()) {
+            return;
+        }
+        let next = '';
+        $('.check-oc-modal:checked').each(function () {
+            let addr = String($(this).attr('data-address') || '').trim();
+            if (addr) {
+                next = addr;
+                return false;
+            }
+        });
+        if (next) {
+            $field.val(next);
+            $field.attr('data-auto', next);
+        } else if ($('#bill-details tr[purchase]').length === 0) {
+            $field.val('');
+            $field.attr('data-auto', '');
+        }
+    }
 
     function addOCToDetails(ocId) {
         // Primero, actualizar el input hidden de IDs de OC
@@ -1006,6 +1060,7 @@
             type: 'GET',
             data: { 'purchases': JSON.stringify([ocId]) },
             success: function(response) {
+                fillDeliveryFromPurchase(response.first_address || '');
                 // El response contiene el form completo, necesitamos extraer solo los <tr>
                 let $temp = $('<div>').append(response.form);
                 let $newRows = $temp.find('#bill-details tr:not(.empty-row-template)');
@@ -1207,7 +1262,7 @@
     
     .ui-autocomplete .ui-menu-item-wrapper:hover,
     .ui-autocomplete .ui-menu-item-wrapper.ui-state-active {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: linear-gradient(180deg, #64b5f6 0%, #1e88e5 100%);
         color: white;
         border: none;
         margin: 0;
@@ -1218,58 +1273,109 @@
     }
     
     .product-autocomplete:focus {
-        border-color: #667eea;
-        box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        border-color: #1e88e5;
+        box-shadow: 0 0 0 0.2rem rgba(30, 136, 229, 0.25);
     }
     
     /* Estilos mejorados para la tabla */
+    .bill-detail-wrap {
+        border: 1px solid #bbdefb;
+        border-radius: 12px;
+        background: #fff;
+    }
     #id-table-bill {
-        border-radius: 8px;
-        overflow: hidden;
+        width: 100%;
+        margin-bottom: 0;
+        table-layout: fixed;
+        border-collapse: collapse;
     }
-    
+    #id-table-bill .bill-col-action {
+        width: 7%;
+        padding: 6px 4px !important;
+        text-align: center;
+        white-space: nowrap;
+    }
     #id-table-bill thead th {
-        padding: 12px 8px;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        border: none;
-    }
-    
-    #id-table-bill tbody td {
-        padding: 10px 8px;
+        padding: 10px 6px;
+        font-weight: 700;
+        font-size: 0.72rem;
+        letter-spacing: 0.03em;
+        border-color: #bbdefb !important;
         vertical-align: middle;
-        border-color: #e2e8f0;
     }
-    
+    #id-table-bill thead th.bill-col-action {
+        font-size: 0.68rem;
+    }
+    #id-table-bill tbody td {
+        padding: 8px 6px;
+        vertical-align: middle;
+        border-color: #e3f2fd;
+    }
     #id-table-bill tbody tr:hover {
-        background-color: #f8f9fa;
+        background-color: #f8fbff;
     }
-    
     #id-table-bill tfoot td {
-        padding: 12px 8px;
-        background-color: #f8f9fa;
-        border-top: 2px solid #667eea;
-        font-weight: 600;
+        padding: 8px 6px;
+        background-color: #f7fbfe;
+        border-color: #e3f2fd;
+        vertical-align: middle;
+    }
+    #id-table-bill tfoot .foot-label {
+        color: #0d47a1;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        padding-right: 12px;
+    }
+    #id-table-bill tfoot .foot-base {
+        background: #fff;
+    }
+    #id-table-bill tfoot tr.foot-total td {
+        background: #e3f2fd;
+        border-top: 2px solid #90caf9;
+    }
+    #id-table-bill tfoot tr.foot-total .foot-base {
+        background: #fff;
+    }
+    #id-table-bill .bill-money .input-group-text {
+        padding: 0.25rem 0.45rem;
+        background: #e3f2fd;
+        color: #0d47a1;
+        font-weight: 700;
+        border-color: #bbdefb;
+    }
+    #id-table-bill .bill-money .form-control {
+        min-width: 0;
+        border-color: #bbdefb;
     }
     
     /* Estilos para inputs */
     .form-control:focus {
-        border-color: #667eea;
-        box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        border-color: #1e88e5;
+        box-shadow: 0 0 0 0.2rem rgba(30, 136, 229, 0.25);
     }
     
     .input-group-text {
         border-color: #ced4da;
     }
     
-    /* Botón de eliminar fila */
-    .btn-delete-row {
-        transition: all 0.2s ease;
+    /* Botón de eliminar fila, dentro de su columna */
+    #id-table-bill .btn-delete-row {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 8px;
+        border-width: 1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+        font-size: 0.75rem;
     }
-    
-    .btn-delete-row:hover {
-        transform: scale(1.1);
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    #id-table-bill .btn-delete-row:hover {
+        background: #dc3545;
+        color: #fff;
     }
     
     /* Modal mejorado */
@@ -1294,11 +1400,11 @@
     }
     
     .ui-autocomplete::-webkit-scrollbar-thumb {
-        background: #667eea;
+        background: #64b5f6;
         border-radius: 4px;
     }
     
     .ui-autocomplete::-webkit-scrollbar-thumb:hover {
-        background: #764ba2;
+        background: #1e88e5;
     }
 </style>

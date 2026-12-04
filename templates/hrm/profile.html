@@ -82,12 +82,8 @@
                                 <strong>{% with wt=worker.get_worker_type %}{{ wt.description|default:"-" }}{% endwith %}</strong>
                             </div>
                             <div class="col-md-6 mb-3">
-                                <span class="text-muted small d-block">Régimen salud</span>
-                                <strong>{% with hr=worker.get_health_insurance_regime %}{{ hr.description|default:"-" }}{% endwith %}</strong>
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <span class="text-muted small d-block">Régimen pensionario</span>
-                                <strong>{% with pr=worker.get_pensioner_regime %}{{ pr.description|default:"-" }}{% endwith %}</strong>
+                                <span class="text-muted small d-block">Tipo de empleado</span>
+                                <strong>{{ worker.employee_category.name|default:"-" }}</strong>
                             </div>
                         </div>
                     </section>
@@ -116,6 +112,14 @@
                                     <span class="small">Cambiar contraseña</span>
                                 </a>
                             </div>
+                            {% if is_travel_driver %}
+                            <div class="col-6 col-md-4 mb-3">
+                                <a href="{% url 'accounting:driver_travel_home' %}" class="btn btn-outline-primary btn-block py-3 rounded-lg shadow-sm">
+                                    <i class="fas fa-route d-block mb-2 fa-2x"></i>
+                                    <span class="small">Mis viáticos</span>
+                                </a>
+                            </div>
+                            {% endif %}
                         </div>
                     </section>
 

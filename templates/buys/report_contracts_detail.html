@@ -6,26 +6,55 @@
 
 {% block body %}
 
-    <div class="container-fluid py-2 roboto-condensed-regular bg-light" style="min-height: 100vh;">
-        <div class="card border-0 shadow-lg mb-4 overflow-hidden" style="border-radius: 15px;">
-            <div class="card-body border-bottom py-2 py-md-3" style="background-color: #f8f9fa;">
-                <div class="row align-items-center no-gutters">
-                    <div class="col-lg-2 pt-3 ml-3">
-
+    <div class="container-fluid py-2 px-2 px-md-3 roboto-condensed-regular bg-light contract-page" style="min-height: 100vh;">
+        <div class="card card-contract-title m-1 m-md-2 border-0 shadow-lg overflow-hidden" style="border-radius: 15px; background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
+            <div class="card-body py-3">
+                <div class="delivery-toolbar">
+                    <div class="d-flex align-items-center delivery-title">
+                        <i class="fa fa-calendar-check text-primary mr-3 ml-1" style="font-size: 2rem;"></i>
+                        <div>
+                            <h4 class="mb-0 text-primary font-weight-bold roboto-condensed-regular">LISTADO DE ENTREGAS PENDIENTES</h4>
+                            <small class="text-muted d-block">Fecha de consulta: {{ formatdate }}</small>
+                        </div>
                     </div>
-                    <div class="col-lg-8 text-center pt-2">
-                        <h2 class="font-weight-bold roboto-condensed-regular"> LISTADO DE ENTREGAS PENDIENTES</h2>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card-body pt-0 p-md-3 roboto-condensed-regular" style="background-color: #f8f9fa;">
-            <div class="row mt-1">
-                <div id="file-list-grid" class="table-responsive small">
-                    <div id="client-grid-list">{% include "buys/report_contracts_detail_grid.html" %}</div>
+                    <form method="get" class="delivery-actions" id="delivery-filter-form" action="{% url 'buys:contracts_detail' %}">
+                        <label for="delivery-month" class="mb-0 mr-2 font-weight-bold delivery-month-label">Vencimiento</label>
+                        <select id="delivery-month" name="month" class="form-control form-control-sm delivery-month-filter">
+                            <option value="">Todos los meses</option>
+                            {% for value, label in month_choices %}
+                                <option value="{{ value }}" {% if value == selected_month %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <a href="{% url 'buys:contracts_detail_pdf' %}{% if selected_month %}?month={{ selected_month }}{% endif %}"
+                           class="btn btn-outline-primary btn-sm btn-sales-rounded border-2">
+                            <i class="fas fa-file-pdf mr-1"></i><span class="export-label">Exportar PDF</span>
+                        </a>
+                        <a href="{% url 'buys:contracts_detail_excel' %}{% if selected_month %}?month={{ selected_month }}{% endif %}"
+                           class="btn btn-outline-primary btn-sm btn-sales-rounded border-2">
+                            <i class="fas fa-file-excel mr-1"></i><span class="export-label">Exportar Excel</span>
+                        </a>
+                    </form>
                 </div>
             </div>
         </div>
+
+        <div class="card delivery-report-card m-1 m-md-2 border-0 shadow-lg overflow-hidden" style="border-radius: 15px;">
+            <div class="card-header py-2 px-3 border-0" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
+                <h6 id="delivery-section-title" class="mb-0 font-weight-bold text-dark roboto-condensed-regular">
+                    <i class="fa fa-list-alt mr-2"></i>FECHAS DE ENTREGA{% if month_label %} — {{ month_label }}{% endif %}
+                </h6>
+            </div>
+            <div class="card-body p-2 p-md-3 bg-light">
+                <div id="file-list-grid">
+                    <div id="client-grid-list">{% include "buys/report_contracts_detail_grid.html" %}</div>
+                </div>
+            </div>
+            <div id="delivery-loading" class="delivery-loading" hidden>
+                <div class="delivery-loading-card">
+                    <div class="delivery-spinner" aria-hidden="true"></div>
+                    <div>Cargando entregas</div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -41,8 +70,106 @@
         .btn-outline-primary, .btn-outline-success, .btn-outline-warning, .btn-outline-danger, .btn-outline-secondary {
             border-width: 2px;
         }
-        .btn-outline-primary, .btn-outline-success {
+        .btn-sales-rounded,
+        .btn-outline-primary,
+        .btn-outline-success {
             border-radius: 12px !important;
+        }
+        .card-contract-title .text-primary { color: #0d47a1 !important; }
+        .card-contract-title .text-muted { color: #1565c0 !important; }
+        .card-contract-title .fa { color: #0d47a1 !important; }
+        .card-contract-title .btn-outline-primary {
+            border-color: #0d47a1;
+            color: #0d47a1;
+            background: #fff;
+        }
+        .card-contract-title .btn-outline-primary:hover {
+            background-color: #0d47a1;
+            border-color: #0d47a1;
+            color: #fff;
+        }
+        .delivery-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .delivery-title { min-width: 0; }
+        .delivery-title h4 { line-height: 1.2; }
+        .delivery-actions {
+            display: flex;
+            align-items: center;
+            flex: 0 0 auto;
+            flex-wrap: nowrap;
+            gap: 8px;
+            margin: 0;
+        }
+        .delivery-month-label { color: #0d47a1; white-space: nowrap; }
+        .delivery-month-filter {
+            border: 2px solid #0d47a1;
+            border-radius: 12px;
+            color: #0d47a1;
+            background: #fff;
+            width: 180px;
+            min-width: 140px;
+            font-weight: 600;
+        }
+        .delivery-actions .btn { white-space: nowrap; }
+        #file-list-grid { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .contract-page { max-width: 100%; }
+        .delivery-report-card { position: relative; }
+        .delivery-loading {
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            z-index: 20;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding-top: 72px;
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(3px);
+        }
+        .delivery-loading[hidden] { display: none !important; }
+        .delivery-loading-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            min-width: 180px;
+            padding: 22px 28px;
+            border-radius: 16px;
+            background: #fff;
+            color: #0d47a1;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            box-shadow: 0 12px 32px rgba(13, 71, 161, 0.16);
+        }
+        .delivery-spinner {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 3px solid #bbdefb;
+            border-top-color: #0d47a1;
+            animation: delivery-spin 0.75s linear infinite;
+        }
+        @keyframes delivery-spin {
+            to { transform: rotate(360deg); }
+        }
+        @media (max-width: 991.98px) {
+            .delivery-toolbar { align-items: stretch; flex-direction: column; }
+            .delivery-actions { width: 100%; }
+            .delivery-month-filter { flex: 1 1 auto; width: auto; }
+        }
+        @media (max-width: 575.98px) {
+            .card-contract-title h4 { font-size: 1.05rem; }
+            .delivery-month-label { display: none; }
+            .delivery-actions .export-label { display: none; }
+            .delivery-actions .btn { padding-left: 0.65rem; padding-right: 0.65rem; }
+            .delivery-actions .btn .fas { margin-right: 0 !important; }
         }
     </style>
 
@@ -52,6 +179,47 @@
 
     <script type="text/javascript">
         let activeCheckbox = null;
+
+        $('#delivery-filter-form').on('submit', function (event) {
+            event.preventDefault();
+        });
+
+        $('#delivery-month').on('change', function () {
+            var month = $(this).val();
+            var $select = $(this);
+            var $loading = $('#delivery-loading');
+            var query = month ? '?month=' + encodeURIComponent(month) : '';
+            $select.prop('disabled', true);
+            $loading.removeAttr('hidden');
+            $.ajax({
+                url: $('#delivery-filter-form').attr('action'),
+                type: 'GET',
+                data: {month: month, partial: '1'},
+                success: function (html) {
+                    $('#client-grid-list').html(html);
+                    var label = month ? $('#delivery-month option:selected').text() : '';
+                    $('#delivery-section-title').html(
+                        '<i class="fa fa-list-alt mr-2"></i>FECHAS DE ENTREGA' + (label ? ' — ' + label : '')
+                    );
+                    $('.delivery-actions a').each(function () {
+                        var href = ($(this).attr('href') || '').split('?')[0];
+                        $(this).attr('href', href + query);
+                    });
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', window.location.pathname + query);
+                    }
+                },
+                error: function () {
+                    if (window.toastr) {
+                        toastr.error('No se pudo cargar el mes seleccionado', 'Error');
+                    }
+                },
+                complete: function () {
+                    $select.prop('disabled', false);
+                    $loading.attr('hidden', 'hidden');
+                }
+            });
+        });
         $(document).on('change', '.check-c', function () {
             if ($(this).is(":checked")) {
                 modal_phase($(this).attr("order"), 'C')
@@ -119,7 +287,7 @@
         });
 
         // Guardar fecha de pago de garantía
-    $('#save-warranty-payment').on('click', function () {
+    $(document).on('click', '#save-warranty-payment', function () {
         let orderId = $('#warranty-order-id').val();
         let paymentDate = $('#warranty-payment-date').val();
 

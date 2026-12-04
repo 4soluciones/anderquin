@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models.functions import Coalesce, ExtractYear
 from django.shortcuts import render
 import decimal
+import io
 import json
 from datetime import datetime
 from http import HTTPStatus
@@ -11,7 +12,7 @@ from http import HTTPStatus
 from django.contrib.auth.models import User
 from django.core import serializers
 from django.db.models import Q, Sum, F, Prefetch, Subquery, OuterRef, Max, Count
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.template import loader
 from django.urls import reverse
@@ -20,6 +21,7 @@ from django.views.generic import TemplateView
 
 from apps.hrm.models import Subsidiary
 from apps.hrm.views import get_subsidiary_by_user
+from apps.users.permissions import get_access
 from apps.sales.views import kardex_input, kardex_ouput, kardex_initial, calculate_minimum_unit, \
     save_loan_payment_in_cash_flow, Client, ClientAddress, ClientType, ClientAssociate
 from .models import *
@@ -1553,8 +1555,40 @@ def update_supplier(request):
     return JsonResponse({'error': True, 'message': 'Error de peticion.'})
 
 
+def _contract_status_filter(status):
+    status = (status or 'ALL').upper()
+    if status not in ('P', 'C', 'ALL'):
+        status = 'ALL'
+    return status
+
+
+def _contracts_queryset(year, status):
+    contract_set = Contract.objects.filter(register_date__year=year).order_by('id')
+    if status == 'P':
+        contract_set = contract_set.filter(status='P')
+    elif status == 'C':
+        contract_set = contract_set.filter(status='C')
+    return contract_set
+
+
+def _contract_status_counts(year):
+    if not year:
+        return {'P': 0, 'C': 0, 'ALL': 0}
+    base = Contract.objects.filter(register_date__year=year)
+    return {
+        'P': base.filter(status='P').count(),
+        'C': base.filter(status='C').count(),
+        'ALL': base.count(),
+    }
+
+
+def _can_change_contract_status(user):
+    return bool(getattr(user, 'is_authenticated', False) and get_access(user).can_manage)
+
+
 @csrf_exempt
 def contract_list(request):
+    can_change = _can_change_contract_status(request.user)
     if request.method == 'GET':
         my_date = datetime.now()
         formatdate = my_date.strftime("%Y-%m-%d")
@@ -1569,7 +1603,8 @@ def contract_list(request):
         years = [year for year in years if year is not None]
 
         last_year = max(years) if years else None
-        contract_set = Contract.objects.filter(register_date__year=last_year).order_by('id')
+        status_filter = _contract_status_filter(request.GET.get('status'))
+        contract_set = _contracts_queryset(last_year, status_filter) if last_year else Contract.objects.none()
         contract_dict = get_contract_data(contract_set)
 
         return render(request, 'buys/contract_list.html', {
@@ -1578,13 +1613,18 @@ def contract_list(request):
             'contract_dict': contract_dict,
             'contract_set': contract_set,
             'last_year': last_year,
-            'product_set': Product.objects.filter(is_enabled=True)
+            'product_set': Product.objects.filter(is_enabled=True),
+            'status_filter': status_filter,
+            'status_choices': Contract.STATUS_CHOICES,
+            'status_counts': _contract_status_counts(last_year),
+            'can_change_contract_status': can_change,
         })
 
     if request.method == 'POST':
         data = json.loads(request.body)
         year = data.get('year')
-        contract_set = Contract.objects.filter(register_date__year=year).order_by('id')
+        status_filter = _contract_status_filter(data.get('status'))
+        contract_set = _contracts_queryset(year, status_filter) if year else Contract.objects.none()
 
         contract_dict = get_contract_data(contract_set)
 
@@ -1592,12 +1632,46 @@ def contract_list(request):
         context = {
             'contract_dict': contract_dict,
             'contract_set': contract_set,
-            'product_set': Product.objects.filter(is_enabled=True)
+            'product_set': Product.objects.filter(is_enabled=True),
+            'status_choices': Contract.STATUS_CHOICES,
+            'can_change_contract_status': can_change,
         }
 
         return JsonResponse({
             'grid': tpl.render(context, request),
+            'counts': _contract_status_counts(year),
         }, status=HTTPStatus.OK)
+
+
+@csrf_exempt
+def update_contract_status(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'message': 'Error de petición.'}, status=HTTPStatus.BAD_REQUEST)
+    if not _can_change_contract_status(request.user):
+        return JsonResponse({
+            'success': False,
+            'message': 'Solo un administrador puede cambiar el estado del contrato.',
+        }, status=HTTPStatus.FORBIDDEN)
+
+    pk = request.POST.get('pk', '')
+    status = (request.POST.get('status') or '').upper()
+    valid_status = dict(Contract.STATUS_CHOICES)
+    if status not in valid_status:
+        return JsonResponse({'success': False, 'message': 'Estado no válido.'}, status=HTTPStatus.BAD_REQUEST)
+
+    try:
+        contract_obj = Contract.objects.get(id=int(pk))
+    except (Contract.DoesNotExist, TypeError, ValueError):
+        return JsonResponse({'success': False, 'message': 'Contrato no encontrado.'}, status=HTTPStatus.BAD_REQUEST)
+
+    contract_obj.status = status
+    contract_obj.save(update_fields=['status'])
+    return JsonResponse({
+        'success': True,
+        'message': 'Estado actualizado a %s.' % valid_status[status],
+        'status': status,
+        'status_display': valid_status[status],
+    }, status=HTTPStatus.OK)
 
 
 def get_contract_data(contract_set):
@@ -1610,6 +1684,7 @@ def get_contract_data(contract_set):
             'client': c.client.names if c.client else 'Cliente no definido',
             'register_date': c.register_date,
             'status': c.get_status_display(),
+            'status_code': c.status,
             'observation': c.observation,
             'contract_detail': []
         }
@@ -1792,7 +1867,9 @@ def modal_update_contract(request):
             'contract_obj': contract_obj,
             'sum_quantity': sum_quantity,
             'sum_amount': sum_amount,
-            'check_oc': check_oc
+            'check_oc': check_oc,
+            'status_choices': Contract.STATUS_CHOICES,
+            'can_change_contract_status': _can_change_contract_status(request.user),
         })
         return JsonResponse({
             'form': t.render(c, request),
@@ -2622,21 +2699,27 @@ def create_purchase(request):
     return JsonResponse({'message': 'Error contactar con sistemas'}, status=HTTPStatus.BAD_REQUEST)
 
 
-def report_contracts(request):
-    if request.method == 'GET':
+def build_contract_delivery_report(month=None):
         my_date = datetime.now()
-        formatdate = my_date.strftime("%d-%m-%Y")
-
-        contract_set = Contract.objects.all().prefetch_related(
-            Prefetch('contractdetail_set', queryset=ContractDetail.objects.select_related('order').prefetch_related(
-                Prefetch('contractdetailitem_set', queryset=ContractDetailItem.objects.select_related('product')),
-                Prefetch('contractdetailpurchase_set', queryset=ContractDetailPurchase.objects.select_related('purchase'))
-            ).order_by('id'))
+        detail_queryset = ContractDetail.objects.select_related('order').prefetch_related(
+            Prefetch('contractdetailitem_set', queryset=ContractDetailItem.objects.select_related('product', 'unit')),
+            Prefetch('contractdetailpurchase_set', queryset=ContractDetailPurchase.objects.select_related('purchase')),
+        ).order_by('date', 'id')
+        contract_set = Contract.objects.all()
+        if month:
+            year, mon = [int(part) for part in month.split('-')]
+            detail_queryset = detail_queryset.filter(date__year=year, date__month=mon)
+            contract_set = contract_set.filter(
+                contractdetail__date__year=year,
+                contractdetail__date__month=mon,
+            ).distinct()
+        contract_set = contract_set.prefetch_related(
+            Prefetch('contractdetail_set', queryset=detail_queryset)
         ).order_by('id')
         contract_dict = []
         for c in contract_set:
             # Obtener cod_siaf del cliente
-            cod_siaf = c.client.cod_siaf if c.client.cod_siaf else '-'
+            cod_siaf = c.client.cod_siaf if c.client and c.client.cod_siaf else '-'
             
             item_contract = {
                 'id': c.id,
@@ -2742,22 +2825,424 @@ def report_contracts(request):
                         'id': e.id,
                         'product_id': e.product.id if e.product else None,
                         'quantity': e.quantity,
+                        'unit_name': e.unit.name if e.unit else 'UND',
                         'product_name': e.product.name if e.product else 'Producto no definido'
                     }
                     item_detail.get('contract_detail_item').append(item)
                 item_contract.get('contract_detail').append(item_detail)
             contract_dict.append(item_contract)
 
-        return render(request, 'buys/report_contracts_detail.html', {
-            'formatdate': formatdate,
+        contract_dict = [item for item in contract_dict if item['contract_detail']]
+        for item in contract_dict:
+            item['contract_detail'].sort(key=lambda detail: (detail['date'] or datetime.max.date(), detail['id']))
+        contract_dict.sort(key=lambda item: (
+            min((detail['date'] for detail in item['contract_detail'] if detail.get('date')), default=datetime.max.date()),
+            item.get('client') or '',
+        ))
+        return contract_dict, my_date
+
+
+PACK_UNIT_LABELS = {
+    'CJ': 'CAJAS',
+    'CAJA': 'CAJAS',
+    'CAJAS': 'CAJAS',
+    'BDJ': 'BANDEJAS',
+    'BANDEJA': 'BANDEJAS',
+    'PQT': 'PAQUETES',
+    'SC': 'SACOS',
+    'BL': 'BOTELLAS',
+    'KL': 'KILOS',
+    'LTR': 'LITROS',
+    'EMQ': 'ENVASES',
+    'UND': 'UNIDADES',
+}
+
+
+def _as_decimal(value):
+    if value in (None, ''):
+        return decimal.Decimal('0')
+    return decimal.Decimal(str(value))
+
+
+def _plain_number(value):
+    number = _as_decimal(value)
+    if number == number.to_integral():
+        return int(number)
+    return format(number.normalize(), 'f')
+
+
+def _pack_unit_label(unit_name):
+    code = (unit_name or '').strip().upper()
+    return PACK_UNIT_LABELS.get(code, code or 'CAJAS')
+
+
+def _product_presentations(product_ids):
+    grouped = {}
+    if not product_ids:
+        return grouped
+    details = ProductDetail.objects.filter(
+        product_id__in=product_ids,
+    ).select_related('unit')
+    for detail in details:
+        grouped.setdefault(detail.product_id, []).append(detail)
+    return grouped
+
+
+def _base_factor(presentations):
+    factors = [
+        _as_decimal(detail.quantity_minimum)
+        for detail in presentations
+        if _as_decimal(detail.quantity_minimum) > 0
+    ]
+    return min(factors) if factors else decimal.Decimal('1')
+
+
+def _units_per_presentation(detail, base_factor):
+    factor = _as_decimal(detail.quantity_minimum)
+    if factor <= 0:
+        return decimal.Decimal('0')
+    if base_factor <= 0:
+        return factor
+    return factor / base_factor
+
+
+def _is_box_unit(unit_name):
+    code = (unit_name or '').strip().upper()
+    return 'CAJ' in code or code in ('CJ', 'CJA')
+
+
+def _pick_pack(presentations):
+    base_factor = _base_factor(presentations)
+    options = []
+    for detail in presentations:
+        units = _units_per_presentation(detail, base_factor)
+        if units > 1:
+            options.append((detail, units))
+    if not options:
+        return None, None
+    boxes = [option for option in options if _is_box_unit(option[0].unit.name)]
+    detail, units = max(boxes or options, key=lambda option: option[1])
+    return detail, units
+
+
+def _largest_pack(presentations):
+    enabled = [detail for detail in presentations if detail.is_enabled]
+    detail, units = _pick_pack(enabled)
+    if detail:
+        return detail, units
+    return _pick_pack(presentations)
+
+
+def contract_delivery_rows(contract_dict):
+    product_ids = set()
+    for contract in contract_dict:
+        for detail in contract.get('contract_detail') or []:
+            for item in detail.get('contract_detail_item') or []:
+                if item.get('product_id'):
+                    product_ids.add(item.get('product_id'))
+    presentations = _product_presentations(product_ids)
+
+    lines = []
+    for contract in contract_dict:
+        client_name = contract.get('client') or 'Cliente no definido'
+        contract_id = contract.get('id')
+        for detail in contract.get('contract_detail') or []:
+            due_date = detail.get('date')
+            due_text = due_date.strftime('%d-%m-%Y') if due_date else '-'
+            for item in detail.get('contract_detail_item') or []:
+                product_id = item.get('product_id')
+                if not product_id:
+                    continue
+                product_presentations = presentations.get(product_id, [])
+                pack, pack_units = _largest_pack(product_presentations)
+                base_factor = _base_factor(product_presentations)
+                line_units = decimal.Decimal('1')
+                unit_name = (item.get('unit_name') or 'UND').strip().upper()
+                for presentation in product_presentations:
+                    if (presentation.unit.name or '').strip().upper() == unit_name:
+                        line_units = _units_per_presentation(presentation, base_factor)
+                        break
+                total = _as_decimal(item.get('quantity')) * line_units
+                if pack_units and pack_units > 1:
+                    packs = int(total // pack_units)
+                    loose = total - (decimal.Decimal(packs) * pack_units)
+                    equivalence = 'x%s' % _plain_number(pack_units)
+                    pack_qty = _plain_number(packs) if packs else '-'
+                    loose_qty = _plain_number(loose) if loose else '-'
+                else:
+                    equivalence = '-'
+                    pack_qty = '-'
+                    loose_qty = _plain_number(total) if total else '-'
+                lines.append({
+                    'date': due_date,
+                    'due_text': due_text,
+                    'contract_id': contract_id,
+                    'client': client_name,
+                    'product': item.get('product_name') or 'Producto no definido',
+                    'pack_name': pack.unit.name if pack else '',
+                    'equivalence': equivalence,
+                    'pack_qty': pack_qty,
+                    'loose_qty': loose_qty,
+                })
+
+    lines.sort(key=lambda line: (
+        line['date'] or datetime.max.date(),
+        line['client'],
+        line['contract_id'] or 0,
+        line['product'],
+    ))
+    pack_labels = []
+    rows = []
+    for number, line in enumerate(lines, start=1):
+        label = _pack_unit_label(line['pack_name']) if line['pack_name'] else ''
+        if label and label not in pack_labels:
+            pack_labels.append(label)
+        rows.append([
+            number,
+            line['due_text'],
+            line['client'],
+            line['product'],
+            line['equivalence'],
+            line['pack_qty'],
+            line['loose_qty'],
+        ])
+
+    pack_header = '/'.join(pack_labels) if pack_labels else 'CAJAS'
+    headers = ['N°', 'VENCIMIENTO', 'CLIENTE', 'DESCRIPCION', '', pack_header, 'UNIDADES SUELTAS']
+    return headers, rows
+
+
+DELIVERY_MONTHS = (
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+)
+
+
+def delivery_month_param(request):
+    month = (request.GET.get('month') or '').strip()
+    if len(month) == 7 and month[4] == '-':
+        try:
+            year = int(month[:4])
+            mon = int(month[5:])
+        except ValueError:
+            return ''
+        if 1 <= mon <= 12:
+            return '%04d-%02d' % (year, mon)
+    return ''
+
+
+def delivery_month_choices():
+    choices = []
+    dates = ContractDetail.objects.exclude(date__isnull=True).dates('date', 'month', order='ASC')
+    for day in dates:
+        choices.append((
+            '%04d-%02d' % (day.year, day.month),
+            '%s %s' % (DELIVERY_MONTHS[day.month - 1], day.year),
+        ))
+    return choices
+
+
+def delivery_month_label(month):
+    if not month:
+        return ''
+    year, mon = month.split('-')
+    return '%s %s' % (DELIVERY_MONTHS[int(mon) - 1], year)
+
+
+def report_contracts(request):
+    if request.method == 'GET':
+        month = delivery_month_param(request)
+        contract_dict, my_date = build_contract_delivery_report(month)
+        context = {
+            'formatdate': my_date.strftime('%d-%m-%Y'),
             'contract_dict': contract_dict,
-            # 'contracts': Contract.objects.all().prefetch_related(
-            #     Prefetch('contractdetail_set', queryset=ContractDetail.objects.select_related('order').prefetch_related(
-            #         Prefetch('contractdetailitem_set', queryset=ContractDetailItem.objects.select_related('product')),
-            #         Prefetch('contractdetailpurchase_set', queryset=ContractDetailPurchase.objects.select_related('purchase'))
-            #     ).order_by('id'))
-            # ).order_by('id'),
-        })
+            'month_choices': delivery_month_choices(),
+            'selected_month': month,
+            'month_label': delivery_month_label(month),
+        }
+        if request.GET.get('partial') == '1':
+            return render(request, 'buys/report_contracts_detail_grid.html', context)
+        return render(request, 'buys/report_contracts_detail.html', context)
+    return JsonResponse({'message': 'Error de petición.'}, status=HTTPStatus.BAD_REQUEST)
+
+
+def export_contracts_detail_pdf(request):
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    contract_dict, my_date = build_contract_delivery_report(delivery_month_param(request))
+    headers, rows = contract_delivery_rows(contract_dict)
+    styles = getSampleStyleSheet()
+    cell_style = ParagraphStyle(
+        'ContractDeliveryCell',
+        parent=styles['Normal'],
+        fontName='Helvetica',
+        fontSize=6.5,
+        leading=8,
+        alignment=TA_CENTER,
+        textColor=colors.black,
+    )
+    name_style = ParagraphStyle(
+        'ContractDeliveryName',
+        parent=cell_style,
+        fontSize=5.5,
+        leading=6.5,
+        alignment=TA_LEFT,
+    )
+    header_style = ParagraphStyle(
+        'ContractDeliveryHeader',
+        parent=cell_style,
+        fontName='Helvetica-Bold',
+        fontSize=6.5,
+        leading=8,
+        alignment=TA_CENTER,
+        textColor=colors.white,
+    )
+    title_style = ParagraphStyle(
+        'ContractDeliveryTitle',
+        parent=styles['Normal'],
+        fontName='Helvetica-Bold',
+        fontSize=11,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor('#0d47a1'),
+    )
+
+    def cell(value, style=cell_style):
+        text = '-' if value is None or value == '' else str(value)
+        text = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br/>')
+        return Paragraph(text, style)
+
+    data = [[cell(header, header_style) for header in headers]]
+    for row in rows:
+        data.append([
+            cell(row[0]),
+            cell(row[1]),
+            cell(row[2], name_style),
+            cell(row[3], name_style),
+            cell(row[4]),
+            cell(row[5]),
+            cell(row[6]),
+        ])
+
+    col_widths = [22, 58, 116, 178, 46, 64, 66]
+    table = Table(data, colWidths=col_widths, repeatRows=1)
+    style_commands = [
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1976D2')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+        ('ALIGN', (0, 1), (1, -1), 'CENTER'),
+        ('ALIGN', (4, 1), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('LINEBELOW', (0, 0), (-1, -1), 0.4, colors.HexColor('#90CAF9')),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+    ]
+    table.setStyle(TableStyle(style_commands))
+
+    buffer = io.BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        leftMargin=18,
+        rightMargin=18,
+        topMargin=18,
+        bottomMargin=18,
+        title='Entregas pendientes',
+    )
+    month_label = delivery_month_label(delivery_month_param(request))
+    story = [
+        Paragraph('LISTADO DE ENTREGAS PENDIENTES', title_style),
+        Spacer(1, 8),
+    ]
+    if month_label:
+        story.extend([
+            Paragraph('Vencimientos: %s' % month_label, cell_style),
+            Spacer(1, 8),
+        ])
+    story.append(table)
+    document.build(story)
+    response = HttpResponse(buffer.getvalue(), content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="entregas_pendientes_%s.pdf"' % my_date.strftime('%Y%m%d')
+    buffer.close()
+    return response
+
+
+def export_contracts_detail_excel(request):
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    contract_dict, my_date = build_contract_delivery_report(delivery_month_param(request))
+    headers, rows = contract_delivery_rows(contract_dict)
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = 'Entregas'
+
+    title_font = Font(name='Calibri', size=14, bold=True, color='0D47A1')
+    header_font = Font(name='Calibri', size=9, bold=True, color='FFFFFF')
+    data_font = Font(name='Calibri', size=9, color='000000')
+    name_font = Font(name='Calibri', size=8, color='000000')
+    header_fill = PatternFill(start_color='1976D2', end_color='1976D2', fill_type='solid')
+    center = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    left = Alignment(horizontal='left', vertical='center', wrap_text=True)
+    horizontal = Border(bottom=Side(style='thin', color='90CAF9'))
+    last_col = len(headers)
+
+    sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
+    sheet['A1'] = 'LISTADO DE ENTREGAS PENDIENTES'
+    sheet['A1'].font = title_font
+    sheet['A1'].alignment = center
+
+    month_label = delivery_month_label(delivery_month_param(request))
+    if month_label:
+        sheet.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last_col)
+        sheet['A2'] = 'Vencimientos: %s' % month_label
+        sheet['A2'].font = data_font
+        sheet['A2'].alignment = center
+
+    for index, header in enumerate(headers, start=1):
+        cell = sheet.cell(row=4, column=index, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = center
+        cell.border = horizontal
+
+    for row_index, row in enumerate(rows, start=5):
+        for col_index, value in enumerate(row, start=1):
+            cell = sheet.cell(row=row_index, column=col_index, value='-' if value in (None, '') else value)
+            cell.font = name_font if col_index in (3, 4) else data_font
+            cell.alignment = left if col_index in (3, 4) else center
+            cell.border = horizontal
+
+    widths = [6, 14, 30, 42, 12, 16, 16]
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    sheet.row_dimensions[1].height = 22
+    sheet.row_dimensions[4].height = 30
+    sheet.auto_filter.ref = 'A4:%s4' % get_column_letter(last_col)
+    sheet.freeze_panes = 'A5'
+    sheet.page_setup.orientation = 'portrait'
+    sheet.page_setup.fitToPage = True
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    response = HttpResponse(
+        buffer.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = 'attachment; filename="entregas_pendientes_%s.xlsx"' % my_date.strftime('%Y%m%d')
+    buffer.close()
+    return response
 
 
 def save_warranty_payment(request):

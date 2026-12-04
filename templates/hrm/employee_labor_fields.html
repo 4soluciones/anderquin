@@ -1,0 +1,100 @@
+<div class="form-row">
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_worker.employee_category.label }}</label>
+        {{ form_worker.employee_category }}
+        <small class="text-muted">Conductor, administrativo, gerencial o logística.</small>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_period.worker_type.label }}</label>
+        {{ form_period.worker_type }}
+    </div>
+    <div class="col-md-3 mb-3">
+        <label class="text-dark" for="id_worker_type_start_date">Inicio del tipo</label>
+        <input type="date" class="form-control" id="id_worker_type_start_date" name="worker_type_start_date"
+               value="{% if period2 and period2.start_or_restart_date %}{{ period2.start_or_restart_date|date:'Y-m-d' }}{% else %}{{ formatdate }}{% endif %}">
+    </div>
+    <div class="col-md-3 mb-3">
+        <label class="text-dark" for="id_worker_type_end_date">Fin del tipo</label>
+        <input type="date" class="form-control" id="id_worker_type_end_date" name="worker_type_end_date"
+               value="{% if period2 and period2.ending_date %}{{ period2.ending_date|date:'Y-m-d' }}{% endif %}">
+    </div>
+    <div class="col-md-3 mb-3">
+        <label class="text-dark" for="id_period_start_date">Inicio laboral</label>
+        <input type="date" class="form-control" id="id_period_start_date" name="period_start_date"
+               value="{% if period1 and period1.start_or_restart_date %}{{ period1.start_or_restart_date|date:'Y-m-d' }}{% else %}{{ formatdate }}{% endif %}">
+    </div>
+    <div class="col-md-3 mb-3">
+        <label class="text-dark" for="id_period_end_date">Fin laboral</label>
+        <input type="date" class="form-control" id="id_period_end_date" name="period_end_date"
+               value="{% if period1 and period1.ending_date %}{{ period1.ending_date|date:'Y-m-d' }}{% endif %}">
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">Ocupación</label>
+        <select class="form-control js-occupation-search" name="occupation_private_sector">
+            <option value=""></option>
+            {% if worker and worker.occupation_private_sector %}
+                <option value="{{ worker.occupation_private_sector.id }}" selected>{{ worker.occupation_private_sector.name }}</option>
+            {% endif %}
+        </select>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_worker.contract_type.label }}</label>
+        {{ form_worker.contract_type }}
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_worker.situation.label }}</label>
+        {{ form_worker.situation }}
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="text-dark">{{ form_worker.payment_type.label }}</label>
+        {{ form_worker.payment_type }}
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="text-dark">{{ form_worker.periodicity.label }}</label>
+        {{ form_worker.periodicity }}
+    </div>
+    <div class="col-md-4 mb-3">
+        <label class="text-dark">{{ form_worker.initial_basic_remuneration.label }}</label>
+        {{ form_worker.initial_basic_remuneration }}
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_establishment.subsidiary.label }}</label>
+        {{ form_establishment.subsidiary }}
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="text-dark">{{ form_worker.user.label }}</label>
+        {{ form_worker.user }}
+        <div class="form-check mt-2">
+            <input type="checkbox" class="form-check-input" id="id_create_user" name="create_user">
+            <label class="form-check-label" for="id_create_user">Generar usuario con el documento como clave</label>
+        </div>
+    </div>
+</div>
+<script>
+$('.js-occupation-search').each(function () {
+    var field = $(this);
+    if (field.data('select2')) {
+        return;
+    }
+    field.select2({
+        theme: 'bootstrap4',
+        width: '100%',
+        dropdownParent: field.closest('.modal'),
+        placeholder: 'Escriba para buscar la ocupación',
+        allowClear: true,
+        minimumInputLength: 2,
+        language: {
+            inputTooShort: function () { return 'Escriba al menos 2 letras'; },
+            searching: function () { return 'Buscando...'; },
+            noResults: function () { return 'No se encontró esa ocupación'; }
+        },
+        ajax: {
+            url: '{% url "hrm:occupation_search" %}',
+            dataType: 'json',
+            delay: 250,
+            data: function (params) { return { q: params.term }; },
+            processResults: function (data) { return data; }
+        }
+    });
+});
+</script>

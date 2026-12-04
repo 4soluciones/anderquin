@@ -232,7 +232,14 @@ body.erp-sidebar-hidden .erp-topbar {
 }
 
 .erp-nav-item.open .erp-nav-submenu {
-    max-height: 800px;
+    max-height: 2400px;
+    overflow: visible;
+}
+
+.erp-nav-submenu li a.active {
+    background: var(--erp-sidebar-bg-active);
+    color: var(--erp-sidebar-text-active);
+    font-weight: 600;
 }
 
 .erp-nav-submenu li {
@@ -615,14 +622,19 @@ body.erp-sidebar-hidden .erp-topbar {
     opacity: 1;
 }
 
-/* Responsive - móvil */
+/* Responsive - móvil.
+   En el teléfono, un transform en un panel fijo se anula al enfocar un campo
+   y el menú aparece y desaparece. Se oculta con left para que eso no pase. */
 @media (max-width: 991px) {
-    .erp-sidebar {
-        transform: translateX(-100%);
+    .erp-sidebar,
+    .erp-sidebar.erp-sidebar-hidden {
+        transform: none;
+        left: calc(-1 * var(--erp-sidebar-width) - 24px);
     }
 
     .erp-sidebar:not(.erp-sidebar-hidden) {
-        transform: translateX(0);
+        transform: none;
+        left: 0;
     }
 
     .erp-sidebar-overlay {

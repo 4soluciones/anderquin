@@ -16,7 +16,7 @@ from django.shortcuts import render
 from django.views.generic import TemplateView
 from django.views.decorators.csrf import csrf_exempt
 from datetime import datetime
-from django.db import DatabaseError, IntegrityError
+from django.db import DatabaseError, IntegrityError, transaction
 import json
 from django.core import serializers
 from django.db.models import Min, Sum, F, Prefetch, Subquery, OuterRef, Value, Q, Exists, DecimalField
@@ -116,6 +116,8 @@ def get_purchases_by_date(request):
             bill_set = bill_set.filter(register_date__gte=start_date)
         elif end_date:
             bill_set = bill_set.filter(register_date__lte=end_date)
+
+        bill_set = _prefetch_bill_payments(bill_set)
         
         # Filtrar facturas según el estado de pago usando status_pay
         if payment_status == 'paid':
@@ -156,12 +158,137 @@ def get_purchases_paid_by_date(request):
             bill_set = bill_set.filter(register_date__gte=start_date)
         elif end_date:
             bill_set = bill_set.filter(register_date__lte=end_date)
-        
+
+        bill_set = _prefetch_bill_payments(bill_set)
         bill_set = bill_set.order_by('register_date')
 
         return JsonResponse({
             'grid': get_dict_purchases_paid(bill_set),
         }, status=HTTPStatus.OK)
+
+
+def _prefetch_bill_payments(bill_set):
+    return bill_set.prefetch_related(
+        Prefetch(
+            'loanpayment_set',
+            queryset=LoanPayment.objects.select_related('payment_group', 'payment_group__cash'),
+        )
+    )
+
+
+def _money(value):
+    return decimal.Decimal(str(value or 0)).quantize(decimal.Decimal('0.01'))
+
+
+def _bill_missing(bill):
+    missing = _money(bill.bill_total_total) - _money(bill.repay_loan())
+    if missing < 0:
+        return decimal.Decimal('0.00')
+    return missing
+
+
+def _group_payload(group):
+    if group is None:
+        return None
+    file_url = ''
+    if group.file:
+        try:
+            file_url = group.file.url
+        except Exception:
+            file_url = ''
+    return {
+        'id': group.id,
+        'total': group.total,
+        'operation_date': group.operation_date,
+        'operation_code': group.operation_code or '-',
+        'observation': group.observation or '',
+        'description': group.description or '',
+        'cash_name': group.cash.name if group.cash_id else '-',
+        'file_url': file_url,
+    }
+
+
+def _exclusive_group(loan_payments):
+    if not loan_payments:
+        return None
+    group = None
+    group_ids = set()
+    for lp in loan_payments:
+        if not lp.payment_group_id:
+            return None
+        group_ids.add(lp.payment_group_id)
+        group = lp.payment_group
+    if len(group_ids) != 1:
+        return None
+    return group
+
+
+def _purchase_blocks(dictionary):
+    grouped = {}
+    for item in dictionary:
+        gid = item.get('group_id')
+        if gid:
+            grouped.setdefault(gid, []).append(item)
+    multi = {gid for gid, items in grouped.items() if len(items) > 1}
+    blocks = []
+    seen = set()
+    for item in dictionary:
+        gid = item.get('group_id')
+        if gid in multi:
+            if gid in seen:
+                continue
+            seen.add(gid)
+            bills = grouped[gid]
+            blocks.append({
+                'kind': 'group',
+                'group': bills[0]['group'],
+                'bills': bills,
+                'rowspan': len(bills),
+            })
+        else:
+            blocks.append({'kind': 'single', 'bill': item})
+    return blocks
+
+
+def _fill_bill_payments(new, bill):
+    loan_payment_models = list(bill.loanpayment_set.all())
+    exclusive = _exclusive_group(loan_payment_models)
+    cash_name = '-'
+    if exclusive and exclusive.cash_id:
+        cash_name = exclusive.cash.name
+    cash_flow_set = CashFlow.objects.filter(bill_id=bill.id)
+    if cash_flow_set.exists() and cash_flow_set.first().cash_id:
+        cash_name = cash_flow_set.first().cash.name
+    sum_payed = 0
+    for lp in loan_payment_models:
+        _payment_type = '-'
+        _operation_code = '-'
+        transaction_payment_set = lp.transactionpayment_set.all()
+        if transaction_payment_set.exists():
+            last_tx = transaction_payment_set.last()
+            _payment_type = last_tx.type
+            _operation_code = last_tx.operation_code if last_tx.operation_code is not None else '-'
+        sum_payed += lp.pay
+        group_total = None
+        if lp.payment_group_id and lp.payment_group is not None:
+            group_total = lp.payment_group.total
+        new.get('loan_payment_set').append({
+            'id': lp.id,
+            'cash_name': cash_name,
+            'date': lp.operation_date,
+            'operation_code': _operation_code,
+            'pay': round(lp.pay, 2),
+            'type': lp.type,
+            'file': lp.file,
+            'observation': lp.observation,
+            'payment_method': _payment_type,
+            'group_id': lp.payment_group_id,
+            'group_total': group_total,
+        })
+    new['has_payment'] = bool(loan_payment_models)
+    new['group_id'] = exclusive.id if exclusive else None
+    new['group'] = _group_payload(exclusive)
+    return sum_payed
 
 
 def get_dict_purchases(bill_set):
@@ -202,43 +329,15 @@ def get_dict_purchases(bill_set):
             'sum_quantity_purchased': b.sum_quantity_purchased(),
             'loan_payment_set': [],
             'has_payment': '',
-            'difference_payed': 0
+            'difference_payed': 0,
+            'group_id': None,
+            'group': None,
         }
-        cash_flow_set = CashFlow.objects.filter(bill_id=b.id)
-        loan_payment_set = b.loanpayment_set.all()
-        cash_name = '-'
-        if loan_payment_set:
-            has_payment = True
-        if cash_flow_set.exists():
-            cash_flow_obj = cash_flow_set.first()
-            # transaction_date = cash_flow_obj.transaction_date
-            cash_name = cash_flow_obj.cash.name
-        for lp in b.loanpayment_set.all():
-            _payment_type = '-'
-            _operation_code = '-'
-            transaction_payment_set = lp.transactionpayment_set.all()
-            if transaction_payment_set.exists():
-                _payment_type = transaction_payment_set.last().type
-                _payment_type_display = transaction_payment_set.last().get_type_display()
-                _operation_code = transaction_payment_set.last().operation_code if transaction_payment_set.last().operation_code is not None else '-'
-            sum_payed += lp.pay
-            loan_payment = {
-                'id': lp.id,
-                'cash_name': cash_name,
-                'date': lp.operation_date,
-                'operation_code': _operation_code,
-                'pay': round(lp.pay, 2),
-                'type': lp.type,
-                'file': lp.file,
-                'observation': lp.observation,
-                'payment_method': _payment_type
-            }
-            new.get('loan_payment_set').append(loan_payment)
+        sum_payed = _fill_bill_payments(new, b)
         difference_payed = decimal.Decimal(b.bill_total_total) - decimal.Decimal(sum_payed)
         new['difference_payed'] = round(difference_payed, 2)
         sum_total_loan_pay = sum_total_loan_pay + sum_payed
 
-        new['has_payment'] = has_payment
         dictionary.append(new)
 
         sum_total = sum_total + b.bill_total_total
@@ -246,6 +345,7 @@ def get_dict_purchases(bill_set):
     tpl = loader.get_template('accounting/purchase_grid.html')
     context = ({
         'dictionary': dictionary,
+        'blocks': _purchase_blocks(dictionary),
         'sum_total': sum_total,
         'sum_total_loan_pay': round(sum_total_loan_pay, 2),
         'sum_total_difference': round(sum_total - sum_total_loan_pay, 2),
@@ -294,42 +394,15 @@ def get_dict_purchases_paid(bill_set):
                 'loan_payment_set': [],
                 'has_payment': '',
                 'difference_payed': 0,
+                'group_id': None,
+                'group': None,
                 'is_paid': True  # Marcar como pagada
             }
-            cash_flow_set = CashFlow.objects.filter(bill_id=b.id)
-            loan_payment_set = b.loanpayment_set.all()
-            cash_name = '-'
-            if loan_payment_set:
-                has_payment = True
-            if cash_flow_set.exists():
-                cash_flow_obj = cash_flow_set.first()
-                cash_name = cash_flow_obj.cash.name
-            for lp in b.loanpayment_set.all():
-                _payment_type = '-'
-                _operation_code = '-'
-                transaction_payment_set = lp.transactionpayment_set.all()
-                if transaction_payment_set.exists():
-                    _payment_type = transaction_payment_set.last().type
-                    _payment_type_display = transaction_payment_set.last().get_type_display()
-                    _operation_code = transaction_payment_set.last().operation_code if transaction_payment_set.last().operation_code is not None else '-'
-                sum_payed += lp.pay
-                loan_payment = {
-                    'id': lp.id,
-                    'cash_name': cash_name,
-                    'date': lp.operation_date,
-                    'operation_code': _operation_code,
-                    'pay': round(lp.pay, 2),
-                    'type': lp.type,
-                    'file': lp.file,
-                    'observation': lp.observation,
-                    'payment_method': _payment_type
-                }
-                new.get('loan_payment_set').append(loan_payment)
+            sum_payed = _fill_bill_payments(new, b)
             difference_payed = decimal.Decimal(b.bill_total_total) - decimal.Decimal(sum_payed)
             new['difference_payed'] = round(difference_payed, 2)
             sum_total_loan_pay = sum_total_loan_pay + sum_payed
 
-            new['has_payment'] = has_payment
             dictionary.append(new)
 
             sum_total = sum_total + b.bill_total_total
@@ -337,6 +410,7 @@ def get_dict_purchases_paid(bill_set):
     tpl = loader.get_template('accounting/purchase_grid_paid.html')
     context = ({
         'dictionary': dictionary,
+        'blocks': _purchase_blocks(dictionary),
         'sum_total': sum_total,
         'sum_total_loan_pay': round(sum_total_loan_pay, 2),
         'sum_total_difference': round(sum_total - sum_total_loan_pay, 2),
@@ -547,6 +621,191 @@ def new_payment_purchase(request):
 
         }, status=HTTPStatus.OK)
     return JsonResponse({'message': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
+
+
+def get_grouped_payment(request):
+    if request.method != 'GET':
+        return JsonResponse({'message': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
+    raw_ids = request.GET.get('ids', '')
+    try:
+        id_list = [int(part) for part in raw_ids.split(',') if part.strip()]
+    except ValueError:
+        return JsonResponse({'message': 'Facturas inválidas.'}, status=HTTPStatus.BAD_REQUEST)
+    if len(id_list) < 1:
+        return JsonResponse({'message': 'Seleccione al menos una factura.'}, status=HTTPStatus.BAD_REQUEST)
+
+    bills = list(
+        Bill.objects.filter(id__in=id_list).select_related('supplier').order_by('expiration_date', 'register_date', 'id')
+    )
+    if len(bills) != len(set(id_list)):
+        return JsonResponse({'message': 'Alguna factura ya no está disponible.'}, status=HTTPStatus.BAD_REQUEST)
+    supplier_ids = {bill.supplier_id for bill in bills}
+    if len(supplier_ids) != 1:
+        return JsonResponse({'message': 'El depósito agrupa facturas de un solo proveedor.'}, status=HTTPStatus.BAD_REQUEST)
+
+    rows = []
+    total_missing = decimal.Decimal('0.00')
+    for bill in bills:
+        missing = _bill_missing(bill)
+        if missing <= 0:
+            continue
+        rows.append({
+            'id': bill.id,
+            'serial': bill.serial,
+            'correlative': str(bill.correlative).zfill(7) if bill.correlative else '',
+            'register_date': bill.register_date,
+            'expiration_date': bill.expiration_date,
+            'bill_total': bill.bill_total_total,
+            'missing': missing,
+        })
+        total_missing += missing
+    if len(rows) < 1:
+        return JsonResponse({'message': 'Las facturas seleccionadas no tienen saldo pendiente.'}, status=HTTPStatus.BAD_REQUEST)
+
+    supplier = bills[0].supplier
+    mydate = datetime.now()
+    tpl = loader.get_template('accounting/grouped_pay_purchase.html')
+    context = {
+        'supplier': supplier,
+        'rows': rows,
+        'total_missing': total_missing,
+        'bill_count': len(rows),
+        'all_cashes': Cash.objects.all(),
+        'date': mydate.strftime('%Y-%m-%d'),
+    }
+    return JsonResponse({'grid': tpl.render(context, request)}, status=HTTPStatus.OK)
+
+
+def new_grouped_payment(request):
+    if request.method != 'POST':
+        return JsonResponse({'message': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
+    user_obj = User.objects.get(id=request.user.id)
+    try:
+        id_list = [int(part) for part in request.POST.getlist('bill_id') if str(part).strip()]
+        deposit_total = _money(request.POST.get('deposit_total', '0').replace(',', ''))
+        cash_id = int(request.POST.get('cash'))
+        way_to_pay = str(request.POST.get('way_to_pay') or '')
+        pay_date = str(request.POST.get('pay_date') or '')
+        datetime.strptime(pay_date, '%Y-%m-%d')
+    except (ValueError, TypeError, decimal.InvalidOperation):
+        return JsonResponse({'error': 'Revise el monto, la cuenta y la fecha.'}, status=HTTPStatus.BAD_REQUEST)
+
+    if way_to_pay not in ('E', 'D'):
+        return JsonResponse({'error': 'Seleccione contado o depósito.'}, status=HTTPStatus.BAD_REQUEST)
+    if deposit_total <= 0:
+        return JsonResponse({'error': 'Ingrese un monto mayor a cero.'}, status=HTTPStatus.BAD_REQUEST)
+    if len(id_list) < 1:
+        return JsonResponse({'error': 'No hay facturas en el depósito.'}, status=HTTPStatus.BAD_REQUEST)
+
+    code_operation = str(request.POST.get('code_operation') or '').strip() or '-'
+    observation = str(request.POST.get('observation') or '').strip()
+    description = str(request.POST.get('pay_description') or '').strip()
+    uploaded = request.FILES.get('file', False)
+
+    try:
+        with transaction.atomic():
+            bills = list(
+                Bill.objects.select_for_update().filter(id__in=id_list).order_by('expiration_date', 'register_date', 'id')
+            )
+            if len(bills) != len(set(id_list)):
+                return JsonResponse({'error': 'Alguna factura ya no está disponible.'}, status=HTTPStatus.BAD_REQUEST)
+            supplier_ids = {bill.supplier_id for bill in bills}
+            if len(supplier_ids) != 1:
+                return JsonResponse({'error': 'El depósito agrupa facturas de un solo proveedor.'}, status=HTTPStatus.BAD_REQUEST)
+
+            pending = []
+            total_missing = decimal.Decimal('0.00')
+            for bill in bills:
+                missing = _bill_missing(bill)
+                if missing <= 0:
+                    continue
+                pending.append((bill, missing))
+                total_missing += missing
+            if not pending:
+                return JsonResponse({'error': 'Las facturas seleccionadas no tienen saldo pendiente.'}, status=HTTPStatus.BAD_REQUEST)
+            if deposit_total > total_missing:
+                return JsonResponse({'error': 'El depósito no puede ser mayor al saldo seleccionado.'}, status=HTTPStatus.BAD_REQUEST)
+
+            cash_obj = Cash.objects.get(id=cash_id)
+            supplier = Supplier.objects.get(id=bills[0].supplier_id)
+            left = deposit_total
+            allocations = []
+            for bill, missing in pending:
+                if left <= 0:
+                    break
+                apply_amount = missing if missing <= left else left
+                allocations.append((bill, apply_amount))
+                left = _money(left - apply_amount)
+            if not allocations:
+                return JsonResponse({'error': 'No se pudo repartir el depósito.'}, status=HTTPStatus.BAD_REQUEST)
+
+            refs = ', '.join(
+                '{}-{}'.format(bill.serial or '', str(bill.correlative or '').zfill(7))
+                for bill, _amount in allocations
+            )
+            if not description:
+                description = 'PAGO AGRUPADO {}: {}'.format(supplier.name, refs)
+            description = description[:200]
+            if not observation:
+                observation = 'Depósito agrupado de {} facturas'.format(len(allocations))
+
+            group = BillPaymentGroup.objects.create(
+                supplier=supplier,
+                cash=cash_obj,
+                total=deposit_total,
+                operation_date=pay_date,
+                operation_code=code_operation[:45],
+                description=description,
+                observation=observation[:200],
+                way_to_pay=way_to_pay,
+                user=user_obj,
+            )
+            if uploaded:
+                group.file = uploaded
+                group.save(update_fields=['file'])
+
+            CashFlow.objects.create(
+                transaction_date=pay_date,
+                document_type_attached='O',
+                description=description,
+                type='S' if way_to_pay == 'E' else 'R',
+                operation_code=code_operation[:45],
+                total=deposit_total,
+                cash=cash_obj,
+                user=user_obj,
+                payment_group=group,
+            )
+
+            for bill, apply_amount in allocations:
+                loan_payment = LoanPayment.objects.create(
+                    pay=apply_amount,
+                    type='C',
+                    bill=bill,
+                    operation_date=pay_date,
+                    observation=observation[:100],
+                    payment_group=group,
+                )
+                TransactionPayment.objects.create(
+                    payment=apply_amount,
+                    type=way_to_pay,
+                    loan_payment=loan_payment,
+                    operation_code=code_operation[:45],
+                )
+                bill.refresh_from_db()
+                if _bill_missing(bill) == 0:
+                    bill.status_pay = 'C'
+                else:
+                    bill.status_pay = 'P'
+                bill.save(update_fields=['status_pay'])
+    except Cash.DoesNotExist:
+        return JsonResponse({'error': 'La cuenta seleccionada no existe.'}, status=HTTPStatus.BAD_REQUEST)
+    except Exception as exc:
+        return JsonResponse({'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+    return JsonResponse({
+        'message': 'Depósito registrado. Las facturas quedaron agrupadas en un solo pago.',
+        'pay': round(deposit_total, 2),
+    }, status=HTTPStatus.OK)
 
 
 def get_account_list(request):
@@ -2355,11 +2614,19 @@ def get_purchase_list_finances(request):
 
 def modal_bill_create(request):
     if request.method == 'GET':
-        purchases_ids = sorted(json.loads(request.GET.get('purchases', '[]')))
+        purchases_ids_raw = json.loads(request.GET.get('purchases', '[]'))
+        if not isinstance(purchases_ids_raw, list):
+            purchases_ids_raw = []
+        try:
+            purchases_ids_raw = [int(x) for x in purchases_ids_raw]
+        except (TypeError, ValueError):
+            purchases_ids_raw = []
+        purchases_ids = sorted(purchases_ids_raw)
         is_manual_param = request.GET.get('is_manual')
         
         my_date = datetime.now()
         formatdate = my_date.strftime("%Y-%m-%d")
+        month_start = my_date.replace(day=1).strftime("%Y-%m-%d")
         user_id = request.user.id
         user_obj = User.objects.get(id=user_id)
         
@@ -2375,6 +2642,7 @@ def modal_bill_create(request):
         supplier_name = ''
         supplier_address = ''
         first_address = ''
+        delivery_by_purchase = {}
         
         suppliers_set = Supplier.objects.all().order_by('name')
         # Lista de proveedores con dirección para el select en modo OC
@@ -2391,8 +2659,7 @@ def modal_bill_create(request):
             is_manual = False
             for p in purchases_ids:
                 purchase_obj = Purchase.objects.get(id=p)
-                if not first_address:
-                    first_address = purchase_obj.delivery_address
+                delivery_by_purchase[purchase_obj.id] = (purchase_obj.delivery_address or '').strip()
                 purchase_details = PurchaseDetail.objects.filter(purchase=purchase_obj)
                 oc_number = purchase_obj.bill_number
                 supplier_id = purchase_obj.supplier.id
@@ -2464,12 +2731,18 @@ def modal_bill_create(request):
 
             base_total = acc_total / decimal.Decimal(1.18)
             igv_total = acc_total - base_total
+            for pid in purchases_ids_raw:
+                addr = delivery_by_purchase.get(pid, '')
+                if addr:
+                    first_address = addr
+                    break
         else:
             is_manual = True if is_manual_param != 'false' else False
 
         t = loader.get_template('accounting/modal_bill_create.html')
         c = ({
             'formatdate': formatdate,
+            'month_start': month_start,
             'supplier_id': supplier_id,
             'supplier_name': supplier_name,
             'suppliers_set': suppliers_set,
@@ -2490,6 +2763,7 @@ def modal_bill_create(request):
         return JsonResponse({
             'form': t.render(c, request),
             'success': True,
+            'first_address': first_address or '',
         }, status=HTTPStatus.OK)
     return JsonResponse({'message': 'Error de peticion'}, status=HTTPStatus.BAD_REQUEST)
 
@@ -2865,7 +3139,14 @@ def get_pending_oc_ajax(request):
                 if pending_qty > 0:
                     details_data.append({'id': pd.id, 'product_name': pd.product.name, 'pending_qty': float(pending_qty), 'unit_name': pd.unit.name, 'price_unit': float(pd.price_unit)})
             if details_data:
-                purchase_list.append({'id': p.id, 'bill_number': p.bill_number, 'date': p.purchase_date.strftime('%d/%m/%Y'), 'client': p.client_reference.names if p.client_reference else '-', 'details': details_data})
+                purchase_list.append({
+                    'id': p.id,
+                    'bill_number': p.bill_number,
+                    'date': p.purchase_date.strftime('%d/%m/%Y'),
+                    'client': p.client_reference.names if p.client_reference else '-',
+                    'delivery_address': p.delivery_address or '',
+                    'details': details_data,
+                })
         return JsonResponse({'success': True, 'purchases': purchase_list})
 
 
@@ -3023,27 +3304,34 @@ def edit_file(request):
     if request.method == 'POST':
         new_file = request.FILES.get('file')
         loan_payment_id = request.POST.get('loan_payment')
+        file_kind = request.POST.get('file_kind') or 'loan'
 
         if not new_file or not loan_payment_id:
             return JsonResponse({'message': 'Parámetros inválidos'}, status=HTTPStatus.BAD_REQUEST)
 
         try:
-            loan_payment_obj = LoanPayment.objects.get(id=int(loan_payment_id))
             file_name = new_file.name
             final_path = os.path.join(settings.MEDIA_ROOT, 'files', file_name)
+            os.makedirs(os.path.dirname(final_path), exist_ok=True)
             with open(final_path, 'wb') as f:
                 f.write(request.FILES['file'].read())
 
-            loan_payment_obj.file = 'files/' + new_file.name
-            loan_payment_obj.save()
+            if file_kind == 'group':
+                group_obj = BillPaymentGroup.objects.get(id=int(loan_payment_id))
+                group_obj.file = 'files/' + new_file.name
+                group_obj.save(update_fields=['file'])
+            else:
+                loan_payment_obj = LoanPayment.objects.get(id=int(loan_payment_id))
+                loan_payment_obj.file = 'files/' + new_file.name
+                loan_payment_obj.save()
 
             return JsonResponse({
                 'message': 'Archivo modificado correctamente',
                 'success': True,
             }, status=HTTPStatus.OK)
 
-        except LoanPayment.DoesNotExist:
-            return JsonResponse({'message': 'LoanPayment no encontrado'}, status=HTTPStatus.NOT_FOUND)
+        except (LoanPayment.DoesNotExist, BillPaymentGroup.DoesNotExist):
+            return JsonResponse({'message': 'El pago no existe.'}, status=HTTPStatus.NOT_FOUND)
         except Exception as e:
             return JsonResponse({'message': str(e)}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
 

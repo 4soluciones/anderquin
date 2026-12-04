@@ -12,6 +12,7 @@ urlpatterns = [
     path('json_employee_list/', login_required(JsonEmployeeList.as_view()), name='json_employee_list'),
     path('json_employee_edit/<int:pk>/',
          login_required(JsonEmployeeUpdate.as_view()), name='json_employee_edit'),
+    path('occupation_search/', login_required(occupation_search), name='occupation_search'),
     path('get_worker_designation/', get_worker_designation, name='get_worker_designation'),
     path('create_worker/', create_worker, name='create_worker'),
     path('get_establishment_code/', get_establishment_code, name='get_establishment_code'),

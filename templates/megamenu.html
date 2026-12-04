@@ -18,8 +18,17 @@
                     <span class="erp-nav-text">Inicio</span>
                 </a>
             </li>
+            {% if is_travel_driver %}
+            <li class="erp-nav-item">
+                <a href="{% url 'accounting:driver_travel_home' %}" class="erp-nav-link">
+                    <i class="fas fa-route erp-nav-icon"></i>
+                    <span class="erp-nav-text">Mis viáticos</span>
+                </a>
+            </li>
+            {% endif %}
 
             <!-- RR.HH. -->
+            {% if can_see.rrhh %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="rrhh">
                     <i class="fas fa-users-cog erp-nav-icon"></i>
@@ -31,8 +40,10 @@
                     <li><a href="{% url 'hrm:get_subsidiary' %}"><i class="fas fa-store"></i> Sucursales</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Productos -->
+            {% if can_see.productos %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="productos">
                     <i class="fas fa-boxes erp-nav-icon"></i>
@@ -47,8 +58,10 @@
                     <li><a href="{% url 'sales:price_management' %}"><i class="fas fa-dollar-sign"></i> Gestión de Precios</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Logística -->
+            {% if can_see.logistica %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="logistica">
                     <i class="fas fa-truck-loading erp-nav-icon"></i>
@@ -61,7 +74,7 @@
                     <li><a href="{% url 'sales:bills_in_warehouse' %}"><i class="fas fa-check-circle"></i> Facturas con Almacén</a></li>
                     <li class="erp-submenu-header">Guías de Remisión</li>
                     <li><a href="{% url 'comercial:new_guide' %}"><i class="fas fa-dolly"></i> Emisión de Guías</a></li>
-                    <li><a href="{% url 'comercial:guide_list' %}"><i class="fas fa-list"></i> Listado de Guías</a></li>
+                    <li><a href="{% url 'comercial:guide_list' %}"><i class="fas fa-boxes"></i> Picking de carga</a></li>
                     <li><a href="{% url 'comercial:guide_detail_list' %}"><i class="fas fa-calendar-check"></i> Programación de Guías</a></li>
                     <li class="erp-submenu-header">Reparto y transporte</li>
                     <li><a href="{% url 'comercial:distribution_movil_list' %}"><i class="fas fa-motorcycle"></i> Reparto móvil</a></li>
@@ -77,8 +90,10 @@
                     <li><a href="{% url 'comercial:direct_input_warehouse' %}"><i class="fas fa-box-open"></i> Ingreso directo a almacén</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Contratos -->
+            {% if can_see.contratos %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="contratos">
                     <i class="fas fa-file-contract erp-nav-icon"></i>
@@ -90,8 +105,10 @@
                     <li><a href="{% url 'buys:contracts_detail' %}"><i class="fas fa-file-contract"></i> Reporte de Fechas de Entrega</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Compras -->
+            {% if can_see.compras %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="compras">
                     <i class="fas fa-shopping-cart erp-nav-icon"></i>
@@ -117,8 +134,10 @@
                     <li><a href="{% url 'buys:supplier_list' %}"><i class="fas fa-user-check"></i> Listado de Proveedores</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Ventas -->
+            {% if can_see.ventas %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="ventas">
                     <i class="fas fa-cash-register erp-nav-icon"></i>
@@ -137,8 +156,10 @@
                     <li><a href="{% url 'sales:client_list' %}"><i class="fas fa-user-friends"></i> Listado de Clientes</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Cotizaciones -->
+            {% if can_see.cotizaciones %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="cotizaciones">
                     <i class="fas fa-file-invoice erp-nav-icon"></i>
@@ -150,8 +171,10 @@
                     <li><a href="{% url 'sales:get_sales_quotation_by_subsidiary' %}"><i class="fas fa-align-left"></i> Reporte de Cotizaciones</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Finanzas -->
+            {% if can_see.finanzas %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="finanzas">
                     <i class="fas fa-wallet erp-nav-icon"></i>
@@ -161,6 +184,7 @@
                 <ul class="erp-nav-submenu" id="submenu-finanzas">
                     <li><a href="{% url 'accounting:home' %}"><i class="fas fa-tachometer-alt"></i> Panel Financiero</a></li>
                     <li><a href="{% url 'accounting:get_cash_control_list' %}"><i class="fas fa-cash-register"></i> Control de caja</a></li>
+                    <li><a href="{% url 'accounting:travel_advance_list' %}"><i class="fas fa-route"></i> Viáticos de conductores</a></li>
                     <li><a href="{% url 'accounting:get_bank_control_list' %}"><i class="fas fa-wallet"></i> Control de cuentas bancarias</a></li>
                     <li><a href="{% url 'accounting:get_account_list' %}"><i class="fas fa-file-invoice-dollar"></i> Cuadro de cuentas</a></li>
                     <li class="erp-submenu-header">Contabilidad</li>
@@ -168,8 +192,10 @@
                     <li><a href="{% url 'sales:accounts_receivable_report' %}"><i class="fas fa-chart-line"></i> Reporte de Cuentas por Cobrar</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Reportes -->
+            {% if can_see.reportes %}
             <li class="erp-nav-item erp-nav-has-submenu">
                 <a href="#" class="erp-nav-link" data-submenu="reportes">
                     <i class="fas fa-chart-bar erp-nav-icon"></i>
@@ -188,6 +214,7 @@
                     <li><a href="{% url 'accounting:get_cash_report' %}"><i class="fas fa-cash-register"></i> Flujo de caja</a></li>
                 </ul>
             </li>
+            {% endif %}
 
             <!-- Configuración -->
             <li class="erp-nav-item erp-nav-has-submenu">
@@ -199,9 +226,18 @@
                 <ul class="erp-nav-submenu" id="submenu-configuracion">
                     <li><a href="{% url 'hrm:profile' %}"><i class="fas fa-user"></i> Mi perfil</a></li>
                     <li><a href="{% url 'hrm:settings_password' %}"><i class="fas fa-key"></i> Cambiar contraseña</a></li>
+                    {% if can_manage_permissions %}
+                    <li><a href="{% url 'users:user_permissions' %}"><i class="fas fa-user-shield"></i> Permisos de usuarios</a></li>
+                    {% endif %}
+                    {% if can_see.rrhh %}
                     <li><a href="{% url 'hrm:get_subsidiary' %}"><i class="fas fa-building"></i> Sucursales</a></li>
+                    {% endif %}
+                    {% if can_see.finanzas %}
                     <li><a href="{% url 'accounting:get_account_list' %}"><i class="fas fa-book"></i> Plan de cuentas</a></li>
+                    {% endif %}
+                    {% if can_see.productos %}
                     <li><a href="{% url 'sales:price_type_list' %}"><i class="fas fa-tags"></i> Tipos de precio</a></li>
+                    {% endif %}
                 </ul>
             </li>
         </ul>

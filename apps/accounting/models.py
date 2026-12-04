@@ -216,6 +216,7 @@ class CashFlow(models.Model):
     cash_transfer = models.ForeignKey('CashTransfer', on_delete=models.SET_NULL, null=True, blank=True)
     # purchase = models.ForeignKey('buys.Purchase', on_delete=models.SET_NULL, null=True, blank=True)
     bill = models.ForeignKey('Bill', on_delete=models.SET_NULL, null=True, blank=True)
+    payment_group = models.ForeignKey('BillPaymentGroup', on_delete=models.SET_NULL, null=True, blank=True)
     # requirement_buys = models.ForeignKey('buys.Requirement_buys', on_delete=models.CASCADE, null=True, blank=True)
     # requirement_programming = models.ForeignKey('buys.RequirementBuysProgramming', on_delete=models.CASCADE, null=True,
     #                                             blank=True)
@@ -336,6 +337,29 @@ class Tributes(models.Model):
         return str(self.id)
 
 
+class BillPaymentGroup(models.Model):
+    WAY_CHOICES = (('E', 'Contado'), ('D', 'Depósito'),)
+    id = models.AutoField(primary_key=True)
+    supplier = models.ForeignKey('sales.Supplier', on_delete=models.CASCADE)
+    cash = models.ForeignKey(Cash, on_delete=models.SET_NULL, null=True, blank=True)
+    total = models.DecimalField('Total del depósito', max_digits=30, decimal_places=2, default=0)
+    operation_date = models.DateField('Fecha de operación', null=True, blank=True)
+    operation_code = models.CharField('Código de operación', max_length=45, null=True, blank=True)
+    description = models.CharField('Descripción', max_length=200, null=True, blank=True)
+    observation = models.CharField('Observación', max_length=200, null=True, blank=True)
+    way_to_pay = models.CharField('Forma de pago', max_length=1, choices=WAY_CHOICES, default='D')
+    file = models.FileField(upload_to='files/', null=True, blank=True)
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+
+    def __str__(self):
+        return str(self.operation_code or self.pk)
+
+    class Meta:
+        verbose_name = 'Depósito agrupado'
+        verbose_name_plural = 'Depósitos agrupados'
+
+
 class Bill(models.Model):
     STATUS_CHOICES = (('S', 'SIN ALMACEN'), ('E', 'EN ALMACEN'), ('A', 'ANULADO'),)
     STATUS_PAY = (('P', 'PENDIENTE'), ('C', 'COMPLETADA'), ('A', 'ANULADO'),)
@@ -439,3 +463,92 @@ class BillDetailBatch(models.Model):
 
     def __str__(self):
         return str(self.id)
+
+
+class TravelExpenseType(models.Model):
+    """Conceptos de gasto de viaje de un conductor."""
+    code = models.CharField('Código', max_length=20, unique=True)
+    name = models.CharField('Nombre', max_length=80)
+    icon = models.CharField('Ícono', max_length=40, default='fa-receipt')
+    order = models.PositiveSmallIntegerField('Orden', default=0)
+    is_active = models.BooleanField('Activo', default=True)
+
+    def __str__(self):
+        return self.name
+
+    class Meta:
+        verbose_name = 'Tipo de gasto de viático'
+        verbose_name_plural = 'Tipos de gasto de viático'
+        ordering = ['order', 'name']
+
+
+class DriverAdvance(models.Model):
+    """Anticipo de viaje que la caja entrega a un conductor."""
+    STATUS_CHOICES = (
+        ('A', 'Abierto'),
+        ('R', 'En revisión'),
+        ('C', 'Cuadrado'),
+        ('X', 'Anulado'),
+    )
+    worker = models.ForeignKey(
+        'hrm.Worker', verbose_name='Conductor', on_delete=models.PROTECT, related_name='travel_advances')
+    cash = models.ForeignKey(Cash, verbose_name='Caja', on_delete=models.PROTECT, related_name='travel_advances')
+    subsidiary = models.ForeignKey(
+        'hrm.Subsidiary', verbose_name='Sede', on_delete=models.SET_NULL, null=True, blank=True)
+    amount = models.DecimalField('Monto entregado', max_digits=12, decimal_places=2)
+    assignment_date = models.DateField('Fecha de entrega')
+    destination = models.CharField('Destino o ruta', max_length=150)
+    concept = models.CharField('Concepto', max_length=200, blank=True)
+    status = models.CharField('Estado', max_length=1, choices=STATUS_CHOICES, default='A')
+    assigned_by = models.ForeignKey(
+        User, verbose_name='Asignado por', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='travel_advances_assigned')
+    cash_flow = models.ForeignKey(
+        CashFlow, verbose_name='Salida de caja', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='travel_advances')
+    submitted_at = models.DateTimeField('Enviado a revisión', null=True, blank=True)
+    settlement_date = models.DateField('Fecha del cuadre', null=True, blank=True)
+    settlement_cash_flow = models.ForeignKey(
+        CashFlow, verbose_name='Cuadre en caja', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='travel_settlements')
+    validated_by = models.ForeignKey(
+        User, verbose_name='Cuadrado por', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='travel_advances_validated')
+    settled_at = models.DateTimeField('Fecha de registro del cuadre', null=True, blank=True)
+    observation = models.TextField('Observación del cuadre', blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return 'Viático %s' % self.pk
+
+    class Meta:
+        verbose_name = 'Anticipo de viático'
+        verbose_name_plural = 'Anticipos de viático'
+        ordering = ['-assignment_date', '-id']
+
+
+class DriverExpense(models.Model):
+    """Gasto declarado por el conductor contra un anticipo."""
+    STATUS_CHOICES = (
+        ('P', 'Pendiente'),
+        ('V', 'Validado'),
+        ('O', 'Observado'),
+    )
+    advance = models.ForeignKey(
+        DriverAdvance, verbose_name='Anticipo', on_delete=models.CASCADE, related_name='expenses')
+    expense_type = models.ForeignKey(
+        TravelExpenseType, verbose_name='Tipo de gasto', on_delete=models.PROTECT)
+    expense_date = models.DateField('Fecha')
+    concept = models.CharField('Concepto', max_length=180)
+    amount = models.DecimalField('Monto', max_digits=12, decimal_places=2)
+    status = models.CharField('Estado', max_length=1, choices=STATUS_CHOICES, default='P')
+    review_note = models.CharField('Nota de revisión', max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.concept
+
+    class Meta:
+        verbose_name = 'Gasto de viático'
+        verbose_name_plural = 'Gastos de viático'
+        ordering = ['expense_date', 'id']

@@ -35,9 +35,6 @@
 
 <div class="modal fade bd-example-modal-lg" id="creation" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true"></div>
 <div class="modal fade" id="edition" tabindex="-1" role="dialog" aria-labelledby="ModalHelpTitle" aria-hidden="true"></div>
-<div class="modal fade" id="get-worker-designation" tabindex="-1" role="dialog" aria-labelledby="ModalHelpTitle" aria-hidden="true"></div>
-<div class="modal fade" id="get-worker-establishment" tabindex="-1" role="dialog" aria-labelledby="ModalHelpTitle" aria-hidden="true"></div>
-<div class="modal fade" id="get-worker-user" tabindex="-1" role="dialog" aria-labelledby="ModalHelpTitle" aria-hidden="true"></div>
 
 <style>
     .form-control:focus {
@@ -111,70 +108,6 @@
         order: [[1, 'asc']],
         pageLength: 25,
         responsive: true
-    });
-
-    $(document).on('click', '.worker-designation', function () {
-        var search = $(this).attr('pk');
-        $.ajax({
-            url: '/hrm/get_worker_designation/',
-            dataType: 'json',
-            type: 'GET',
-            data: {'pk': search},
-            success: function (response) {
-                if (response.success) {
-                    $('#get-worker-designation').html(response.form);
-                    $('#get-worker-designation').modal('show');
-                }
-            }
-        });
-    });
-
-    $(document).on('click', '.worker-change-designation', function () {
-        var search = $(this).attr('pk');
-        $.ajax({
-            url: '/hrm/edit_worker_designation/',
-            dataType: 'json',
-            type: 'GET',
-            data: {'pk': search},
-            success: function (response) {
-                if (response.success) {
-                    $('#get-worker-designation').html(response.form);
-                    $('#get-worker-designation').modal('show');
-                }
-            }
-        });
-    });
-
-    $(document).on('click', '.worker-change-establishment', function () {
-        var search = $(this).attr('pk');
-        $.ajax({
-            url: '/hrm/get_worker_establishment/',
-            dataType: 'json',
-            type: 'GET',
-            data: {'pk': search},
-            success: function (response) {
-                if (response.success) {
-                    $('#get-worker-establishment').html(response.form);
-                    $('#get-worker-establishment').modal('show');
-                }
-            }
-        });
-    });
-
-    $(document).on('click', '.worker-change-user', function () {
-        var search = $(this).attr('pk');
-        $.ajax({
-            url: '/hrm/get_worker_user/',
-            dataType: 'json',
-            type: 'GET',
-            data: {'pk': search},
-            success: function (response) {
-                if (response.success) {
-                    $('#get-worker-user').html(response.form);
-                    $('#get-worker-user').modal('show');
-                }
-            }
-        });
     });
 
     function refreshTable() {

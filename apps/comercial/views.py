@@ -1805,28 +1805,34 @@ def modal_batch_guide(request):
 
 
 def guide_list(request):
-    user_id = request.user.id
-    user_obj = User.objects.get(id=user_id)
+    user_obj = User.objects.get(id=request.user.id)
     subsidiary_obj = get_subsidiary_by_user(user_obj)
 
-    guide_set = Guide.objects.filter(status__in=['1']).order_by('-id')
+    guide_set = Guide.objects.filter(status='1').select_related(
+        'client', 'carrier', 'vehicle', 'driver', 'subsidiary_store', 'guide_motive'
+    ).prefetch_related(
+        'guidedetail_set__product', 'guidedetail_set__unit', 'guidedetail_set__batch'
+    ).order_by('-id')
+    if subsidiary_obj:
+        guide_set = guide_set.filter(subsidiary=subsidiary_obj)
 
     guide_dict = []
+    pending_weight = decimal.Decimal('0')
 
     for g in guide_set:
-
+        pending_weight += g.weight or 0
         item_guide = {
             'id': g.id,
-            'serial': g.serial,
-            'correlative': g.correlative,
+            'serial': g.serial or '-',
+            'correlative': g.correlative or '-',
             'status': g.get_status_display(),
             'document_type_attached': g.get_document_type_attached_display(),
-            'client': g.client.names,
+            'client': g.client.names if g.client else '-',
             'origin': g.origin,
-            'origin_address': g.origin_address,
+            'origin_address': g.origin_address or '-',
             'destiny': g.destiny,
-            'destiny_address': g.destiny_address,
-            'modality_transport': g.modality_transport,
+            'destiny_address': g.destiny_address or '-',
+            'modality_transport': g.modality_transport or '',
             'modality_transport_display': g.get_modality_transport_display(),
             'carrier': g.carrier.name if g.carrier else '-',
             'carrierID': g.carrier.id if g.carrier else '',
@@ -1834,30 +1840,33 @@ def guide_list(request):
             'vehicleID': g.vehicle.id if g.vehicle else '',
             'driver': g.driver.names if g.driver else '-',
             'driverID': g.driver.id if g.driver else '',
-            'weight': str(round(g.weight, 2)),
-            'package': str(round(g.package)),
+            'weight': str(round(g.weight or 0, 2)),
+            'package': str(round(g.package or 0)),
             'date_issue': g.date_issue,
             'transfer_date': g.transfer_date,
             'contract_detail': g.contract_detail,
-            'guide_motive': g.guide_motive.description,
+            'guide_motive': g.guide_motive.description if g.guide_motive else '-',
             'observation': g.observation,
             'count': g.guidedetail_set.count(),
-            'store': g.subsidiary_store,
+            'store_id': g.subsidiary_store_id or '',
+            'store_name': g.subsidiary_store.name if g.subsidiary_store else '-',
             'details': []
         }
         for gd in g.guidedetail_set.all():
-            item_detail = {
+            item_guide['details'].append({
                 'id': gd.id,
-                'product': gd.product.name,
-                'quantity': str(round(gd.quantity)),
-                'unit': gd.unit.name,
+                'product': gd.product.name if gd.product else '-',
+                'quantity': str(round(gd.quantity or 0)),
+                'unit': gd.unit.name if gd.unit else '-',
                 'batch': gd.batch.batch_number if gd.batch else '-'
-            }
-            item_guide.get('details').append(item_detail)
+            })
         guide_dict.append(item_guide)
 
     return render(request, 'comercial/guide_list.html', {
         'guides': guide_dict,
+        'pending_count': len(guide_dict),
+        'pending_weight': round(pending_weight, 2),
+        'subsidiary': subsidiary_obj,
     })
 
 
@@ -1873,26 +1882,75 @@ def get_last_picking_number():
     return next_number
 
 
-def get_latest_batches_for_product(product):
-    # Subconsulta para encontrar el último ID por batch_number
-    latest_batch_subquery = Batch.objects.filter(
-        product_store__product=product,
+def _format_stock_qty(value):
+    number = decimal.Decimal(value or 0)
+    if number == number.to_integral_value():
+        return str(int(number))
+    return format(number.normalize(), 'f')
+
+
+def products_with_stock_and_batches(store):
+    """Productos del almacén con stock y al menos un lote vigente con saldo."""
+    product_stores = list(
+        ProductStore.objects.filter(
+            subsidiary_store=store,
+            stock__gt=0,
+            product__is_enabled=True,
+        ).select_related('product').order_by('product__name')
+    )
+    if not product_stores:
+        return []
+
+    store_ids = [ps.id for ps in product_stores]
+    latest_batch = Batch.objects.filter(
+        product_store_id=OuterRef('product_store_id'),
         batch_number=OuterRef('batch_number'),
-        remaining_quantity__gt=0
-    ).order_by('-id')  # O reemplaza '-id' por '-kardex_id' si aplica
+    ).order_by('-id')
+    available_batches = Batch.objects.filter(
+        product_store_id__in=store_ids,
+    ).annotate(
+        last_id=Subquery(latest_batch.values('id')[:1])
+    ).filter(
+        id=F('last_id'),
+        remaining_quantity__gt=0,
+    ).order_by('expiration_date', 'batch_number')
 
-    # Obtener IDs únicos del último batch por batch_number
-    latest_batch_ids = Batch.objects.filter(
-        product_store__product=product,
-        remaining_quantity__gt=0
-    ).values('batch_number').annotate(
-        latest_id=Subquery(latest_batch_subquery.values('id')[:1])
-    ).values_list('latest_id', flat=True)
+    batches_by_store = {}
+    for batch in available_batches:
+        batches_by_store.setdefault(batch.product_store_id, []).append({
+            'id': batch.id,
+            'batch_number': batch.batch_number,
+            'remaining_quantity': _format_stock_qty(batch.remaining_quantity),
+            'expiration_date': batch.expiration_date.strftime('%d/%m/%Y') if batch.expiration_date else '',
+        })
 
-    # Obtener los lotes finales
-    return Batch.objects.filter(id__in=latest_batch_ids).order_by('expiration_date').values('id', 'batch_number',
-                                                                                            'remaining_quantity',
-                                                                                            'expiration_date')
+    units_by_product = {}
+    for detail in ProductDetail.objects.filter(
+        product_id__in=[ps.product_id for ps in product_stores],
+        is_enabled=True,
+    ).select_related('unit'):
+        units_by_product.setdefault(detail.product_id, []).append({
+            'unit__id': detail.unit_id,
+            'unit__description': detail.unit.description,
+        })
+
+    product_list = []
+    for ps in product_stores:
+        batches = batches_by_store.get(ps.id, [])
+        if not batches:
+            continue
+        weight_kg = (ps.product.weight or 0) / decimal.Decimal('1000')
+        product_list.append({
+            'id': ps.product_id,
+            'name': ps.product.name,
+            'code': ps.product.code or '',
+            'stock': _format_stock_qty(ps.stock),
+            'batch_count': len(batches),
+            'weight': format(weight_kg, 'f'),
+            'batches': json.dumps(batches, ensure_ascii=False),
+            'units': json.dumps(units_by_product.get(ps.product_id, []), ensure_ascii=False),
+        })
+    return product_list
 
 
 def modal_picking_create(request):
@@ -1904,7 +1962,13 @@ def modal_picking_create(request):
         driver_id = request.GET.get('driverID', '')
         store_id = request.GET.get('storeID', '')
         if not store_id:
-            return JsonResponse({'message': 'Almacén no proporcionado.'}, status=HTTPStatus.BAD_REQUEST)
+            return JsonResponse({
+                'message': 'La guía no tiene almacén. No se puede armar el picking.'
+            }, status=HTTPStatus.BAD_REQUEST)
+        if not vehicle_id or not carrier_id or not driver_id:
+            return JsonResponse({
+                'message': 'Las guías deben tener vehículo, transportista y conductor.'
+            }, status=HTTPStatus.BAD_REQUEST)
         my_date = datetime.now()
         formatdate = my_date.strftime("%Y-%m-%d")
         formattime = my_date.strftime("%H:%M:%S")
@@ -1998,32 +2062,7 @@ def modal_picking_create(request):
                     p_data['total_weight'] = round(p_data['total_weight'], 0)
             t = loader.get_template('comercial/modal_picking_create.html')
 
-            products = Product.objects.filter(is_enabled=True)
-            product_list = []
-
-            for product in products:
-                batches_list = list(get_latest_batches_for_product(product))
-
-                units = ProductDetail.objects.filter(
-                    product=product,
-                    is_enabled=True
-                ).select_related('unit').values('unit__id', 'unit__description')
-
-                units_list = list(units)
-
-                product_data = {
-                    'id': product.id,
-                    'name': product.name,
-                    'weight': product.weight / 1000,
-                    'batches': batches_list,
-                    'units': units_list
-                }
-                product_list.append(product_data)
-
-            # Convertir los campos a JSON con los Decimals como strings
-            for product in product_list:
-                product['batches'] = json.dumps(product['batches'], ensure_ascii=False, default=str)
-                product['units'] = json.dumps(product['units'], ensure_ascii=False)
+            product_list = products_with_stock_and_batches(store_obj)
 
             c = ({
                 'formatdate': formatdate,
@@ -2164,168 +2203,216 @@ def save_phase(request):
     return JsonResponse({'message': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
 
 
-def save_picking(request):
-    if request.method == 'POST':
-        carrier_id = request.POST.get('carrier_id', '')
-        vehicle_id = request.POST.get('vehicle_id', '')
-        modality = request.POST.get('modality', '')
-        driver_id = request.POST.get('driver_id')
-        emit_date = str(request.POST.get('emit_date'))
-        emit_hour = request.POST.get('emit_hour')
-        picking_number = get_last_picking_number()
-        detail = json.loads(request.POST.get('detail', ''))
-        detail_reserve = json.loads(request.POST.get('products_reserve', ''))
-        store_obj = SubsidiaryStore.objects.get(id=request.POST.get('store_id'))
-
-        user_id = request.user.id
-        user_obj = User.objects.get(id=user_id)
-        subsidiary_obj = get_subsidiary_by_user(user_obj)
-
-        carrier_obj = Owner.objects.get(id=int(carrier_id))
-        vehicle_obj = Truck.objects.get(id=int(vehicle_id))
-        driver_obj = Driver.objects.get(id=int(driver_id))
-
-        picking_obj = Picking.objects.create(
-            picking_number=picking_number,
-            departure_date=emit_date,
-            carrier=carrier_obj,
-            vehicle=vehicle_obj,
-            driver=driver_obj,
-            modality_transport=modality,
-            departure_time=emit_hour,
-            subsidiary=subsidiary_obj
+def _product_store_for_picking(product_obj, store_obj):
+    product_store = ProductStore.objects.filter(
+        product=product_obj, subsidiary_store=store_obj
+    ).last()
+    if product_store is None:
+        raise ValueError(
+            'El producto %s no está en el almacén %s.' % (product_obj.name, store_obj.name)
         )
+    return product_store.id
 
-        guides = set()
 
-        for item in detail:
-            product_id = int(item['product_id'])
-            product_obj = Product.objects.get(id=product_id)
+def save_picking(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
 
-            for detail in item.get('productDetails', []):
+    try:
+        carrier_id = int(request.POST.get('carrier_id') or 0)
+        vehicle_id = int(request.POST.get('vehicle_id') or 0)
+        driver_id = int(request.POST.get('driver_id') or 0)
+        store_id = int(request.POST.get('store_id') or 0)
+        detail = json.loads(request.POST.get('detail') or '[]')
+        detail_reserve = json.loads(request.POST.get('products_reserve') or '[]')
+    except (TypeError, ValueError):
+        return JsonResponse({
+            'error': 'Los datos del picking están incompletos o no se pudieron leer.'
+        }, status=HTTPStatus.BAD_REQUEST)
+
+    if not all([carrier_id, vehicle_id, driver_id, store_id]):
+        return JsonResponse({
+            'error': 'Falta transportista, vehículo, conductor o almacén.'
+        }, status=HTTPStatus.BAD_REQUEST)
+    if not detail:
+        return JsonResponse({
+            'error': 'El picking no tiene productos de las guías seleccionadas.'
+        }, status=HTTPStatus.BAD_REQUEST)
+
+    modality = request.POST.get('modality', '')
+    emit_date = request.POST.get('emit_date') or None
+    emit_hour = request.POST.get('emit_hour') or None
+
+    try:
+        with transaction.atomic():
+            user_obj = User.objects.get(id=request.user.id)
+            subsidiary_obj = get_subsidiary_by_user(user_obj)
+            carrier_obj = Owner.objects.get(id=carrier_id)
+            vehicle_obj = Truck.objects.get(id=vehicle_id)
+            driver_obj = Driver.objects.get(id=driver_id)
+            store_obj = SubsidiaryStore.objects.get(id=store_id)
+            picking_obj = Picking.objects.create(
+                picking_number=str(get_last_picking_number()).zfill(6),
+                departure_date=emit_date,
+                carrier=carrier_obj,
+                vehicle=vehicle_obj,
+                driver=driver_obj,
+                modality_transport=modality or '1',
+                departure_time=emit_hour,
+                subsidiary=subsidiary_obj
+            )
+
+            guides = set()
+            total_weight = decimal.Decimal('0')
+
+            for item in detail:
+                product_obj = Product.objects.get(id=int(item['product_id']))
+                for line in item.get('productDetails', []):
+                    batch_obj = None
+                    batch = line.get('batchID')
+                    guide_detail_obj = GuideDetail.objects.get(id=line.get('guideDetailID'))
+                    unit_obj = Unit.objects.get(id=int(line.get('unitID')))
+                    if batch and str(batch) not in ('None', 'null'):
+                        batch_obj = Batch.objects.get(id=batch)
+                    quantity = decimal.Decimal(str(line.get('quantity') or 0))
+                    weight = decimal.Decimal(str(line.get('weight') or 0))
+                    total_weight += weight
+
+                    PickingDetail.objects.create(
+                        picking=picking_obj,
+                        product=product_obj,
+                        batch=batch_obj,
+                        quantity=quantity,
+                        weight=weight,
+                        unit=unit_obj,
+                        detail_type='M'
+                    )
+                    PickingGuide.objects.create(
+                        guide_detail=guide_detail_obj,
+                        guide=guide_detail_obj.guide,
+                        picking=picking_obj
+                    )
+                    kardex_ouput(
+                        _product_store_for_picking(product_obj, store_obj),
+                        quantity,
+                        guide_detail_obj=guide_detail_obj,
+                        type_document='09',
+                        type_operation='01',
+                        batch_obj=batch_obj
+                    )
+                    guide = guide_detail_obj.guide
+                    guide.status = '2'
+                    guide.save(update_fields=['status'])
+                    guides.add(guide.id)
+
+            reserve_unit = Unit.objects.filter(id=1).first() or Unit.objects.order_by('id').first()
+            if detail_reserve and reserve_unit is None:
+                raise ValueError('No hay una unidad registrada para la mercadería de reserva.')
+
+            for reserve in detail_reserve:
+                product_obj = Product.objects.get(id=int(reserve['product_id']))
                 batch_obj = None
-                batch = detail.get('batchID')
-                unit_id = detail.get('unitID')
-                guide_detail_id = detail.get('guideDetailID')
-                guide_detail_obj = GuideDetail.objects.get(id=guide_detail_id)
-                unit_obj = Unit.objects.get(id=int(unit_id))
-                if batch:
-                    batch_obj = Batch.objects.get(id=batch)
-                quantity = decimal.Decimal(detail.get('quantity', 0))
-                weight = detail.get('weight', 0)
-
-                PickingDetail.objects.create(
+                batch_id = int(reserve.get('batch_id') or 0)
+                if batch_id:
+                    batch_obj = Batch.objects.get(id=batch_id)
+                quantity = decimal.Decimal(str(reserve.get('quantity') or 0))
+                weight = decimal.Decimal(str(reserve.get('weight') or 0))
+                total_weight += weight
+                picking_detail_obj = PickingDetail.objects.create(
                     picking=picking_obj,
                     product=product_obj,
                     batch=batch_obj,
                     quantity=quantity,
                     weight=weight,
-                    unit=unit_obj,
-                    detail_type='M'
+                    unit=reserve_unit,
+                    detail_type='R'
                 )
-                PickingGuide.objects.create(guide_detail=guide_detail_obj, guide=guide_detail_obj.guide,
-                                            picking=picking_obj)
+                kardex_ouput(
+                    _product_store_for_picking(product_obj, store_obj),
+                    quantity,
+                    picking_detail=picking_detail_obj,
+                    type_document='00',
+                    type_operation='99',
+                    batch_obj=batch_obj
+                )
 
-                product_store_id = ProductStore.objects.filter(product=product_obj,
-                                                               subsidiary_store=store_obj).last().id
+            if not guides and not detail_reserve:
+                raise ValueError('El picking no tiene líneas de producto para registrar.')
 
-                kardex_ouput(product_store_id, decimal.Decimal(quantity), guide_detail_obj=guide_detail_obj, type_document='09',
-                             type_operation='01', batch_obj=batch_obj)
-
-                guide = guide_detail_obj.guide
-                guide.status = '2'
-                guide.save()
-                guides.add(guide.id)
-
-        for d in detail_reserve:
-            product_id = int(d['product_id'])
-            batch_id = int(d['batch_id'])
-            quantity = decimal.Decimal(d['quantity'])
-            weight = int(d['weight'])
-            batch_obj = None
-            product_obj = Product.objects.get(id=product_id)
-            unit_obj = Unit.objects.get(id=int(1))  # UNIT
-            if batch_id:
-                batch_obj = Batch.objects.get(id=batch_id)
-
-            picking_detail_obj = PickingDetail.objects.create(
-                picking=picking_obj,
-                product=product_obj,
-                batch=batch_obj,
-                quantity=quantity,
-                weight=weight,
-                unit=unit_obj,
-                detail_type='R'
-            )
-
-            product_store_id = ProductStore.objects.filter(product=product_obj,
-                                                           subsidiary_store=store_obj).last().id
-
-            kardex_ouput(product_store_id, quantity, picking_detail=picking_detail_obj, type_document='00',
-                         type_operation='99', batch_obj=batch_obj)
-
+            picking_obj.weight = total_weight.quantize(decimal.Decimal('0.01'))
+            picking_obj.save(update_fields=['weight'])
+    except (Owner.DoesNotExist, Truck.DoesNotExist, Driver.DoesNotExist, SubsidiaryStore.DoesNotExist):
         return JsonResponse({
-            'message': 'Picking guardado correctamente',
-            'guides': list(guides)
-        }, status=HTTPStatus.OK)
-    return JsonResponse({'message': 'Error de peticion.'}, status=HTTPStatus.BAD_REQUEST)
+            'error': 'No se encontró el transportista, el vehículo, el conductor o el almacén.'
+        }, status=HTTPStatus.BAD_REQUEST)
+    except (Product.DoesNotExist, GuideDetail.DoesNotExist, Unit.DoesNotExist, Batch.DoesNotExist):
+        return JsonResponse({
+            'error': 'Un producto, lote o detalle de guía del picking ya no existe.'
+        }, status=HTTPStatus.BAD_REQUEST)
+    except (ValueError, decimal.InvalidOperation, TypeError) as exc:
+        return JsonResponse({'error': str(exc)}, status=HTTPStatus.BAD_REQUEST)
+
+    return JsonResponse({
+        'message': 'Picking guardado correctamente',
+        'guides': list(guides)
+    }, status=HTTPStatus.OK)
 
 
 def get_picking_with_guide(request):
-    if request.method == 'GET':
-        picking_set = Picking.objects.filter(status__in=['P', 'R']).order_by('-id')
-        picking_dict = []
+    if request.method != 'GET':
+        return JsonResponse({'message': 'Error de peticion'}, status=HTTPStatus.BAD_REQUEST)
 
-        for b in picking_set:
+    user_obj = User.objects.get(id=request.user.id)
+    subsidiary_obj = get_subsidiary_by_user(user_obj)
+    picking_set = Picking.objects.filter(status__in=['P', 'R']).select_related(
+        'vehicle', 'carrier', 'driver', 'subsidiary'
+    ).prefetch_related(
+        'pickingdetail_set__product',
+        'pickingdetail_set__unit',
+        'pickingdetail_set__batch',
+    ).order_by('-id')
+    if subsidiary_obj:
+        picking_set = picking_set.filter(subsidiary=subsidiary_obj)
 
-            rowspan = b.pickingdetail_set.all().count()
-
-            if b.pickingdetail_set.count() == 0:
-                rowspan = 1
-
-            item_picking = {
-                'id': b.id,
-                'picking_number': str(b.picking_number).zfill(4),
-                'departure_date': b.departure_date,
-                'arrival_date': b.arrival_date,
-                'status': b.status,
-                'type': b.type,
-                'weight': b.weight,
-                'vehicle': b.vehicle,
-                'subsidiary': b.subsidiary,
-                'observation': b.observation,
-                'modality_transport': b.modality_transport,
-                'modality_transport_text': b.get_modality_transport_display(),
-                'carrier': b.carrier.name,
-                'departure_time': b.departure_time,
-                'driver': b.driver.names,
-                'picking_detail': [],
-                'row_count': rowspan
-            }
-            for d in b.pickingdetail_set.all():
-                item_detail = {
-                    'id': d.id,
-                    'product': d.product.name,
-                    'quantity': str(round(d.quantity, 2)),
-                    'unit': d.unit.description,
-                    'batch': d.batch,
-                    'batch_number': d.batch.batch_number,
-                    'weight': str(d.weight),
-                    'type': d.detail_type,
-                    'type_text': d.get_detail_type_display(),
-                }
-                item_picking.get('picking_detail').append(item_detail)
-            picking_dict.append(item_picking)
-
-        t = loader.get_template('comercial/picking_list_guides.html')
-        c = ({
-            'picking_dict': picking_dict,
+    picking_dict = []
+    for picking in picking_set:
+        details = list(picking.pickingdetail_set.all())
+        weight = picking.weight or decimal.Decimal('0')
+        if not weight:
+            weight = sum((line.weight or decimal.Decimal('0')) for line in details)
+        picking_dict.append({
+            'id': picking.id,
+            'picking_number': str(picking.picking_number or picking.id).zfill(6),
+            'departure_date': picking.departure_date,
+            'arrival_date': picking.arrival_date,
+            'status': picking.get_status_display(),
+            'type': picking.type,
+            'weight': str(round(weight, 2)),
+            'vehicle': picking.vehicle.license_plate if picking.vehicle else '-',
+            'subsidiary': picking.subsidiary.name if picking.subsidiary else '-',
+            'observation': picking.observation or '',
+            'modality_transport': picking.modality_transport,
+            'modality_transport_text': picking.get_modality_transport_display(),
+            'carrier': picking.carrier.name if picking.carrier else '-',
+            'departure_time': picking.departure_time,
+            'driver': picking.driver.names if picking.driver else '-',
+            'picking_detail': [{
+                'id': line.id,
+                'product': line.product.name if line.product else '-',
+                'quantity': str(round(line.quantity or 0, 2)),
+                'unit': (line.unit.description or line.unit.name) if line.unit else '-',
+                'batch_number': line.batch.batch_number if line.batch else '-',
+                'weight': str(round(line.weight or 0, 2)),
+                'type': line.detail_type,
+                'type_text': line.get_detail_type_display(),
+            } for line in details],
         })
-        return JsonResponse({
-            'grid': t.render(c, request),
-            'success': True,
-        }, status=HTTPStatus.OK)
-    return JsonResponse({'message': 'Error de peticion'}, status=HTTPStatus.BAD_REQUEST)
+
+    template = loader.get_template('comercial/picking_list_guides.html')
+    return JsonResponse({
+        'grid': template.render({'picking_dict': picking_dict}, request),
+        'success': True,
+    }, status=HTTPStatus.OK)
 
 
 def get_guide(request):

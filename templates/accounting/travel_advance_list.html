@@ -1,0 +1,216 @@
+{% extends 'home.html' %}
+
+{% block title %}Viáticos de conductores{% endblock title %}
+
+{% block body %}
+<div class="container-fluid py-2 vt-page">
+    <div class="card border-0 shadow-lg overflow-hidden mb-4" style="border-radius: 15px;">
+        <div class="card-body py-3" style="background-color: #f0f8fc;">
+            <div class="d-flex flex-wrap align-items-center justify-content-between">
+                <div class="mb-2 mb-md-0">
+                    <h4 class="mb-0" style="color: #0d47a1;">
+                        <i class="fas fa-route mr-2"></i>Viáticos de conductores
+                    </h4>
+                    <p class="mb-0 mt-1" style="color: #1565c0;">La caja entrega el anticipo y el cuadre queda en la fecha que indique administración.</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sales-rounded shadow-sm" data-toggle="modal" data-target="#modal-advance">
+                    <i class="fas fa-hand-holding-usd mr-2"></i>Asignar anticipo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-6 col-lg-3 mb-3">
+            <div class="vt-kpi"><span>Anticipos</span><strong>{{ summary.count }}</strong><small>S/ {{ summary.assigned|floatformat:2 }} entregados</small></div>
+        </div>
+        <div class="col-6 col-lg-3 mb-3">
+            <div class="vt-kpi"><span>Validados</span><strong>S/ {{ summary.validated|floatformat:2 }}</strong><small>Gastos aceptados</small></div>
+        </div>
+        <div class="col-6 col-lg-3 mb-3">
+            <div class="vt-kpi"><span>Por rendir</span><strong>{{ summary.open }}</strong><small>{{ summary.review }} en revisión</small></div>
+        </div>
+        <div class="col-6 col-lg-3 mb-3">
+            <div class="vt-kpi"><span>Cuadrados</span><strong>{{ summary.settled }}</strong><small>Ya ingresaron a caja</small></div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-lg mb-4" style="border-radius: 15px;">
+        <div class="card-body" style="background-color: #f0f8fc;">
+            <form method="get" class="form-row align-items-end">
+                <div class="form-group col-md-3">
+                    <label class="small font-weight-bold" style="color:#1565c0;">Desde</label>
+                    <input type="date" class="form-control" name="date_from" value="{{ filters.date_from }}">
+                </div>
+                <div class="form-group col-md-3">
+                    <label class="small font-weight-bold" style="color:#1565c0;">Hasta</label>
+                    <input type="date" class="form-control" name="date_to" value="{{ filters.date_to }}">
+                </div>
+                <div class="form-group col-md-3">
+                    <label class="small font-weight-bold" style="color:#1565c0;">Conductor</label>
+                    <select class="form-control" name="driver">
+                        <option value="">Todos</option>
+                        {% for conductor in conductors %}
+                            <option value="{{ conductor.pk }}" {% if filters.driver == conductor.pk|stringformat:'s' %}selected{% endif %}>
+                                {{ conductor.employee.names }} {{ conductor.employee.paternal_last_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group col-md-2">
+                    <label class="small font-weight-bold" style="color:#1565c0;">Estado</label>
+                    <select class="form-control" name="status">
+                        <option value="">Todos</option>
+                        {% for code, label in statuses %}
+                            {% if code != 'X' %}
+                            <option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group col-md-1">
+                    <button class="btn btn-primary btn-block btn-sales-rounded" type="submit"><i class="fas fa-search"></i></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-lg" style="border-radius: 15px; background-color: #e3f2fd;">
+        <div class="card-body p-2 p-md-3">
+            <div class="table-responsive bg-white" style="border-radius: 12px; border: 1px solid #bbdefb;">
+                <table class="table table-hover mb-0" id="travel-report-table">
+                    <thead>
+                        <tr class="text-uppercase small text-center" style="color:#0d47a1;">
+                            <th>Fecha</th>
+                            <th>Conductor</th>
+                            <th>Ruta</th>
+                            <th>Caja</th>
+                            <th class="text-right">Anticipo</th>
+                            <th class="text-right">Registrado</th>
+                            <th class="text-right">Validado</th>
+                            <th>Estado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for advance in advances %}
+                        <tr>
+                            <td class="text-nowrap">{{ advance.assignment_date|date:"d/m/Y" }}</td>
+                            <td>
+                                <strong>{{ advance.worker.employee.names }} {{ advance.worker.employee.paternal_last_name }}</strong>
+                                {% if advance.worker.user_id %}
+                                    <div class="small" style="color:#111;">Usuario: {{ advance.worker.user.username }}</div>
+                                {% else %}
+                                    <div class="small text-danger">Sin usuario</div>
+                                {% endif %}
+                            </td>
+                            <td>{{ advance.destination }}</td>
+                            <td>{{ advance.cash.name }}</td>
+                            <td class="text-right text-nowrap">S/ {{ advance.amount|floatformat:2 }}</td>
+                            <td class="text-right text-nowrap">S/ {{ advance.registered_total|floatformat:2 }}</td>
+                            <td class="text-right text-nowrap">S/ {{ advance.validated_total|floatformat:2 }}</td>
+                            <td class="text-center"><span class="vt-badge vt-{{ advance.status }}">{{ advance.get_status_display }}</span></td>
+                            <td class="text-right">
+                                <a class="btn btn-sm btn-outline-primary btn-sales-rounded" href="{% url 'accounting:travel_advance_detail' advance.pk %}">Cuadre</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-5">No hay anticipos en el periodo seleccionado.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modal-advance" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
+            <div class="modal-header border-0 vt-modal-header">
+                <h5 class="modal-title font-weight-bold"><i class="fas fa-hand-holding-usd mr-2"></i>Asignar anticipo de viaje</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form method="post" action="{% url 'accounting:travel_advance_create' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    {% if not conductors %}
+                    <div class="alert alert-warning">Todavía no hay conductores. En Recursos Humanos, al crear los datos del trabajador, elija el tipo de empleado Conductor.</div>
+                    {% endif %}
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Caja</label>
+                            <select class="form-control" name="cash" required>
+                                <option value="">Seleccione...</option>
+                                {% for cash in cashes %}
+                                    <option value="{{ cash.pk }}">{{ cash.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">La caja debe estar aperturada en la fecha de entrega.</small>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Conductor</label>
+                            <select class="form-control" name="worker" required>
+                                <option value="">Seleccione...</option>
+                                {% for conductor in conductors %}
+                                    <option value="{{ conductor.pk }}">
+                                        {{ conductor.employee.names }} {{ conductor.employee.paternal_last_name }} {{ conductor.employee.maternal_last_name }}
+                                        {% if not conductor.user_id %} — sin usuario{% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Fecha de entrega</label>
+                            <input type="date" class="form-control" name="assignment_date" value="{{ today }}" required>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Monto</label>
+                            <input type="number" min="0.01" step="0.01" class="form-control" name="amount" placeholder="0.00" required>
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Destino o ruta</label>
+                            <input type="text" class="form-control" name="destination" maxlength="150" required>
+                        </div>
+                        <div class="form-group col-12 mb-0">
+                            <label class="font-weight-bold small" style="color:#1565c0;">Concepto</label>
+                            <input type="text" class="form-control" name="concept" maxlength="200" placeholder="Viaje de reparto, comisión, etc.">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-light btn-sales-rounded" data-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sales-rounded" {% if not conductors %}disabled{% endif %}>
+                        Registrar salida de caja
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+    .vt-page { background: #e8f4f8; min-height: 100vh; }
+    .vt-kpi { background: #fff; border: 1px solid #bbdefb; border-radius: 15px; padding: 16px 18px; height: 100%; }
+    .vt-kpi span { display: block; color: #1565c0; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+    .vt-kpi strong { display: block; color: #0d47a1; font-size: 1.45rem; }
+    .vt-kpi small { color: #5c7ea6; }
+    .vt-badge { border-radius: 999px; padding: .25rem .7rem; font-size: .75rem; font-weight: 700; }
+    .vt-A { background: #e3f2fd; color: #0d47a1; }
+    .vt-R { background: #fff3e0; color: #e65100; }
+    .vt-C { background: #e8f5e9; color: #2e7d32; }
+    .vt-X { background: #eceff1; color: #546e7a; }
+    .btn-sales-rounded { border-radius: 12px !important; }
+    .vt-modal-header { background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%); }
+    .vt-modal-header,
+    .vt-modal-header .modal-title,
+    .vt-modal-header .close { color: #000 !important; opacity: 1; }
+    #travel-report-table td, #travel-report-table th { border-color: #bbdefb; vertical-align: middle; }
+    @media print {
+        .erp-sidebar, .erp-topbar, .modal, form, .btn { display: none !important; }
+        .vt-page { background: #fff; }
+    }
+</style>
+{% endblock body %}

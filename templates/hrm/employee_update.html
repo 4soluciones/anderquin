@@ -1,4 +1,4 @@
-<div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+<div class="modal-dialog modal-dialog-centered modal-xl" role="document">
     <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
         <div class="modal-header border-0 py-4" style="background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%);">
             <h5 class="modal-title text-white roboto-condensed-regular">
@@ -14,31 +14,31 @@
             <div class="modal-body p-0">
                 <ul class="nav nav-tabs px-4 pt-3 border-0" id="tabEmployeeUpdate" role="tablist" style="background: #f0f8fc; border-bottom: 2px solid #bbdefb;">
                     <li class="nav-item">
-                        <a class="nav-link active rounded-top border-0 py-2 px-3" id="tab-one-update" data-toggle="tab" href="#content-one-update" role="tab" style="color: #0d47a1;">
+                        <a class="nav-link active rounded-top border-0 py-2 px-3" data-toggle="tab" href="#content-one-update" role="tab" style="color: #0d47a1;">
                             <i class="fas fa-id-card mr-1"></i>Datos personales
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link rounded-top border-0 py-2 px-3" id="tab-two-update" data-toggle="tab" href="#content-two-update" role="tab" style="color: #0d47a1;">
-                            <i class="fas fa-map-marker-alt mr-1"></i>Dirección 1
+                        <a class="nav-link rounded-top border-0 py-2 px-3" data-toggle="tab" href="#content-two-update" role="tab" style="color: #0d47a1;">
+                            <i class="fas fa-map-marker-alt mr-1"></i>Dirección
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link rounded-top border-0 py-2 px-3" id="tab-three-update" data-toggle="tab" href="#content-three-update" role="tab" style="color: #0d47a1;">
-                            <i class="fas fa-map-marker-alt mr-1"></i>Dirección 2
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link rounded-top border-0 py-2 px-3" id="tab-four-update" data-toggle="tab" href="#content-four-update" role="tab" style="color: #0d47a1;">
+                        <a class="nav-link rounded-top border-0 py-2 px-3" data-toggle="tab" href="#content-three-update" role="tab" style="color: #0d47a1;">
                             <i class="fas fa-plus-circle mr-1"></i>Datos adicionales
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link rounded-top border-0 py-2 px-3" data-toggle="tab" href="#content-four-update" role="tab" style="color: #0d47a1;">
+                            <i class="fas fa-briefcase mr-1"></i>Datos laborales
+                        </a>
+                    </li>
                 </ul>
-                <div class="tab-content p-4" id="tabContentEmployeeUpdate" style="background: #fff;">
+                <div class="tab-content p-4" style="background: #fff;">
                     <div class="tab-pane fade show active" id="content-one-update" role="tabpanel">
                         <div class="form-row">
                             <div class="col-md-8 mb-3"><label class="text-dark">{{ form.document_type.label }}</label>{{ form.document_type }}</div>
-                            <div class="col-md-4 mb-3"><label class="text-dark">{{ form.document_number.label }}</label>{{ form.document_number }}{% for error in form.document_number.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+                            <div class="col-md-4 mb-3"><label class="text-dark">{{ form.document_number.label }}</label>{{ form.document_number }}</div>
                             <div class="col-md-8 mb-3"><label class="text-dark">{{ form.document_issuing_country.label }}</label>{{ form.document_issuing_country }}</div>
                             <div class="col-md-4 mb-3"><label class="text-dark">{{ form.birthdate.label }}</label>{{ form.birthdate }}</div>
                             <div class="col-md-4 mb-3"><label class="text-dark">{{ form.paternal_last_name.label }}</label>{{ form.paternal_last_name }}</div>
@@ -70,28 +70,12 @@
                         </div>
                     </div>
                     <div class="tab-pane fade" id="content-three-update" role="tabpanel">
-                        <div class="form-row">
-                            <div class="col-md-6 mb-3"><label class="text-dark">{{ form.address_2_road_type.label }}</label>{{ form.address_2_road_type }}</div>
-                            <div class="col-md-4 mb-3"><label class="text-dark">{{ form.address_2_road_name.label }}</label>{{ form.address_2_road_name }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_road_number.label }}</label>{{ form.address_2_road_number }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_department.label }}</label>{{ form.address_2_department }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_interior.label }}</label>{{ form.address_2_interior }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_apple.label }}</label>{{ form.address_2_apple }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_lot.label }}</label>{{ form.address_2_lot }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_kilometer.label }}</label>{{ form.address_2_kilometer }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_block.label }}</label>{{ form.address_2_block }}</div>
-                            <div class="col-md-2 mb-3"><label class="text-dark">{{ form.address_2_stage.label }}</label>{{ form.address_2_stage }}</div>
-                            <div class="col-md-4 mb-3"><label class="text-dark">{{ form.address_2_zone_type.label }}</label>{{ form.address_2_zone_type }}</div>
-                            <div class="col-md-6 mb-3"><label class="text-dark">{{ form.address_2_zone_name.label }}</label>{{ form.address_2_zone_name }}</div>
-                            <div class="col-md-6 mb-3"><label class="text-dark">{{ form.address_2_reference.label }}</label>{{ form.address_2_reference }}</div>
-                            <div class="col-md-6 mb-3"><label class="text-dark">{{ form.address_2_district.label }}</label>{{ form.address_2_district }}</div>
-                        </div>
-                    </div>
-                    <div class="tab-pane fade" id="content-four-update" role="tabpanel">
-                        <div class="form-group"><label class="text-dark">{{ form.essalud_assistance.label }}</label>{{ form.essalud_assistance }}</div>
                         <div class="form-group"><label class="text-dark">{{ form.n_license.label }}</label>{{ form.n_license }}</div>
                         <div class="form-group"><label class="text-dark">{{ form.license_type.label }}</label>{{ form.license_type }}</div>
                         <div class="form-group mb-0"><label class="text-dark">{{ form.license_expiration_date.label }}</label>{{ form.license_expiration_date }}</div>
+                    </div>
+                    <div class="tab-pane fade" id="content-four-update" role="tabpanel">
+                        {% include 'hrm/employee_labor_fields.html' %}
                     </div>
                 </div>
             </div>
@@ -114,11 +98,7 @@
 </style>
 
 <script type="text/javascript">
-$('#id_document_type').select2({ theme: 'bootstrap4' });
-$('#id_document_issuing_country').select2({ theme: 'bootstrap4' });
-$('#id_nationality').select2({ theme: 'bootstrap4' });
-$('#id_address_1_district').select2({ theme: 'bootstrap4' });
-$('#id_address_2_district').select2({ theme: 'bootstrap4' });
+$('#id_document_type, #id_document_issuing_country, #id_nationality, #id_address_1_district').select2({ theme: 'bootstrap4', dropdownParent: $('#edition') });
 
 $("#employee-update-form").submit(function (event) {
     event.preventDefault();
@@ -132,29 +112,28 @@ $("#employee-update-form").submit(function (event) {
         processData: false,
         contentType: false,
         success: function (response, textStatus, xhr) {
-            if(xhr.status==200){
-                toastr.success('Actualizado con éxito.','¡Bien hecho!');
+            if (xhr.status == 200) {
+                toastr.success('Actualizado con éxito.', '¡Bien hecho!');
                 $.ajax({
                     url: '{% url 'hrm:json_employee_list' %}',
-                    async: true,
                     dataType: 'json',
                     type: 'GET',
                     success: function (response) {
                         $("#employee-grid-list").html(response.result);
                         refreshTable();
-                    },
-                    fail: function () { toastr.error("Error.", '¡Error!'); }
+                    }
                 });
                 $('#edition').modal('hide');
             }
             $("#btn-employee-update-submit").prop("disabled", false);
         },
-        error: function(jqXhr) {
-            if(jqXhr.status==500 && jqXhr.responseJSON && jqXhr.responseJSON.form_invalid){
-                toastr.error(jqXhr.responseJSON.form_invalid.name || jqXhr.responseJSON.error, '¡Error!');
+        error: function (jqXhr) {
+            var message = 'No se pudo guardar.';
+            if (jqXhr.responseJSON && jqXhr.responseJSON.error) {
+                message = jqXhr.responseJSON.error;
             }
+            toastr.error(message, '¡Error!');
             $("#btn-employee-update-submit").prop("disabled", false);
-            $('#edition').modal('hide');
         }
     });
 });

@@ -1,6 +1,7 @@
 from django.urls import path
 from django.contrib.auth.decorators import login_required
 from apps.accounting.views import *
+from apps.accounting import views_travel
 from apps.accounting.views_PDF import print_pdf_bill_finances, print_pdf_purchases_report, export_excel_purchases_report
 
 urlpatterns = [
@@ -11,6 +12,8 @@ urlpatterns = [
     path('new_opening_balance/', login_required(new_opening_balance), name='new_opening_balance'),
     path('get_purchases_pay/', login_required(get_purchases_pay), name='get_purchases_pay'),
     path('new_payment_purchase/', login_required(new_payment_purchase), name='new_payment_purchase'),
+    path('get_grouped_payment/', login_required(get_grouped_payment), name='get_grouped_payment'),
+    path('new_grouped_payment/', login_required(new_grouped_payment), name='new_grouped_payment'),
     path('edit_file/', login_required(edit_file), name='edit_file'),
 
     # cash
@@ -81,4 +84,18 @@ urlpatterns = [
     path('search_bill_ajax/', login_required(search_bill_ajax), name='search_bill_ajax'),
     path('get_bill_details_ajax/', login_required(get_bill_details_ajax), name='get_bill_details_ajax'),
     path('get_credit_note_details_ajax/', login_required(get_credit_note_details_ajax), name='get_credit_note_details_ajax'),
+
+    # Viáticos de conductores
+    path('viaticos/', login_required(views_travel.travel_advance_list), name='travel_advance_list'),
+    path('viaticos/asignar/', login_required(views_travel.travel_advance_create), name='travel_advance_create'),
+    path('viaticos/<int:pk>/', login_required(views_travel.travel_advance_detail), name='travel_advance_detail'),
+    path('viaticos/<int:pk>/revisar/', login_required(views_travel.travel_expense_review), name='travel_expense_review'),
+    path('viaticos/<int:pk>/cuadre/', login_required(views_travel.travel_advance_settle), name='travel_advance_settle'),
+    path('viaticos/<int:pk>/devolver/', login_required(views_travel.travel_advance_return), name='travel_advance_return'),
+    path('viaticos/<int:pk>/anular/', login_required(views_travel.travel_advance_cancel), name='travel_advance_cancel'),
+    path('mis-viaticos/', login_required(views_travel.driver_travel_home), name='driver_travel_home'),
+    path('mis-viaticos/<int:pk>/', login_required(views_travel.driver_travel_detail), name='driver_travel_detail'),
+    path('mis-viaticos/<int:pk>/gasto/', login_required(views_travel.driver_expense_save), name='driver_expense_save'),
+    path('mis-viaticos/<int:pk>/gasto/<int:expense_id>/eliminar/', login_required(views_travel.driver_expense_delete), name='driver_expense_delete'),
+    path('mis-viaticos/<int:pk>/enviar/', login_required(views_travel.driver_advance_submit), name='driver_advance_submit'),
 ]
