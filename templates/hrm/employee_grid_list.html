@@ -12,12 +12,15 @@
                 <th class="th-sm">Ocupación</th>
                 <th class="th-sm">Tipo trab.</th>
                 <th class="th-sm">Tipo empleado</th>
+                <th class="th-sm">Estado</th>
                 <th class="th-sm text-nowrap" style="width: 10rem;">Acciones</th>
             </tr>
         </thead>
         <tbody>
             {% for employee in employees %}
-            <tr class="text-center align-middle">
+            {% with worker=employee.primary_worker %}
+            <tr class="text-center align-middle{% if worker and worker.user and not worker.user.is_active %} employee-row-inactive{% endif %}"
+                data-status="{% if worker and worker.user %}{% if worker.user.is_active %}active{% else %}inactive{% endif %}{% else %}none{% endif %}">
                 <td></td>
                 <td class="text-left text-uppercase">
                     <strong>{{ employee.names|default:"-" }} {{ employee.paternal_last_name|default:"" }} {{ employee.maternal_last_name|default:"" }}</strong>
@@ -27,69 +30,88 @@
                     <br><strong>{{ employee.document_number|default:"-" }}</strong>
                 </td>
                 <td>
-                    {% for w in employee.worker_set.all %}
-                        {% if forloop.first %}
-                            {% for e in w.establishment_set.all %}
-                                {% if forloop.first %}
-                                    {{ e.subsidiary.name|default:"-" }}
-                                {% endif %}
-                            {% empty %}-{% endfor %}
-                        {% endif %}
-                    {% empty %}-{% endfor %}
+                    {% if worker %}
+                        {% for e in worker.establishment_set.all %}
+                            {% if forloop.first %}
+                                {{ e.subsidiary.name|default:"-" }}
+                            {% endif %}
+                        {% empty %}-{% endfor %}
+                    {% else %}-{% endif %}
                 </td>
                 <td class="td-usuario">
-                    {% for w in employee.worker_set.all %}
-                        {% if forloop.first %}
-                            {{ w.user.username|default:"-" }}
-                        {% endif %}
-                    {% empty %}-{% endfor %}
+                    {{ worker.user.username|default:"-" }}
                 </td>
                 <td class="text-left small">
-                    {% for w in employee.worker_set.all %}
-                        {% if forloop.first %}
-                            {% if w.occupation_private_sector %}
-                                {{ w.occupation_private_sector.name|default:"-" }}
-                            {% elif w.occupation_public_sector %}
-                                {{ w.occupation_public_sector.name|default:"-" }}
-                            {% else %}
-                                -
-                            {% endif %}
+                    {% if worker %}
+                        {% if worker.occupation_private_sector %}
+                            {{ worker.occupation_private_sector.name|default:"-" }}
+                        {% elif worker.occupation_public_sector %}
+                            {{ worker.occupation_public_sector.name|default:"-" }}
+                        {% else %}
+                            -
                         {% endif %}
-                    {% empty %}-{% endfor %}
+                    {% else %}-{% endif %}
                 </td>
                 <td class="small">
-                    {% for w in employee.worker_set.all %}
-                        {% if forloop.first %}
-                            {% with wt=w.get_worker_type %}
-                                {{ wt.description|default:"-" }}
-                            {% endwith %}
-                        {% endif %}
-                    {% empty %}-{% endfor %}
+                    {% if worker %}
+                        {% with wt=worker.get_worker_type %}
+                            {{ wt.description|default:"-" }}
+                        {% endwith %}
+                    {% else %}-{% endif %}
                 </td>
                 <td class="small">
-                    {% for w in employee.worker_set.all %}
-                        {% if forloop.first %}
-                            {% if w.employee_category %}
-                                <span class="badge px-2 py-1" style="background:#e3f2fd;color:#0d47a1;border-radius:8px;">{{ w.employee_category.name }}</span>
-                            {% else %}
-                                -
-                            {% endif %}
+                    {% if worker and worker.employee_category %}
+                        <span class="badge px-2 py-1" style="background:#e3f2fd;color:#0d47a1;border-radius:8px;">{{ worker.employee_category.name }}</span>
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>
+                    {% if worker and worker.user %}
+                        {% if worker.user.is_active %}
+                            <span class="badge px-2 py-1" style="background:#e8f5e9;color:#2e7d32;border-radius:8px;">Activo</span>
+                        {% else %}
+                            <span class="badge px-2 py-1" style="background:#ffebee;color:#c62828;border-radius:8px;">Inactivo</span>
                         {% endif %}
-                    {% empty %}-{% endfor %}
+                    {% else %}
+                        <span class="badge px-2 py-1" style="background:#eceff1;color:#546e7a;border-radius:8px;">Sin usuario</span>
+                    {% endif %}
                 </td>
                 <td>
                     <div class="btn-group dropleft">
                         <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle py-1 px-2" data-toggle="dropdown" data-boundary="viewport" aria-haspopup="true" aria-expanded="false" style="border-radius: 8px;">
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
-                        <div class="dropdown-menu dropdown-menu-right shadow border-0" style="border-radius: 10px;">
+                        <div class="dropdown-menu dropdown-menu-right shadow border-0" style="border-radius: 10px; min-width: 13rem;">
                             <a class="dropdown-item py-2" href="#" onclick="showModalEdition('{% url 'hrm:json_employee_edit' employee.id %}'); return false;">
                                 <i class="fas fa-edit text-info mr-2"></i> Editar
                             </a>
+                            {% if can_manage_permissions and worker and worker.user %}
+                                {% if not worker.user.is_superuser or user.is_superuser %}
+                                    <a class="dropdown-item py-2 js-employee-password" href="#"
+                                       data-employee="{{ employee.id }}"
+                                       data-username="{{ worker.user.username }}">
+                                        <i class="fas fa-key text-warning mr-2"></i> Cambiar contraseña
+                                    </a>
+                                    {% if worker.user.id != user.id %}
+                                        <a class="dropdown-item py-2 js-employee-toggle" href="#"
+                                           data-employee="{{ employee.id }}"
+                                           data-username="{{ worker.user.username }}"
+                                           data-active="{% if worker.user.is_active %}1{% else %}0{% endif %}">
+                                            {% if worker.user.is_active %}
+                                                <i class="fas fa-user-slash text-danger mr-2"></i> Desactivar
+                                            {% else %}
+                                                <i class="fas fa-user-check text-success mr-2"></i> Activar
+                                            {% endif %}
+                                        </a>
+                                    {% endif %}
+                                {% endif %}
+                            {% endif %}
                         </div>
                     </div>
                 </td>
             </tr>
+            {% endwith %}
             {% endfor %}
         </tbody>
     </table>

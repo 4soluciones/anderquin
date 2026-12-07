@@ -8,6 +8,8 @@ urlpatterns = [
     path('settings/password/', login_required(PasswordChangeView.as_view()), name='settings_password'),
     path('settings/password/done/', login_required(PasswordChangeDoneView.as_view()), name='password_change_done'),
     path('employee_list/', login_required(EmployeeList.as_view()), name='employee_list'),
+    path('employee_set_password/', login_required(employee_set_password), name='employee_set_password'),
+    path('employee_toggle_active/', login_required(employee_toggle_active), name='employee_toggle_active'),
     path('json_employee_create/', login_required(JsonEmployeeCreate.as_view()), name='json_employee_create'),
     path('json_employee_list/', login_required(JsonEmployeeList.as_view()), name='json_employee_list'),
     path('json_employee_edit/<int:pk>/',

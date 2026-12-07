@@ -19,6 +19,7 @@ from django.db.models.fields.files import ImageFieldFile
 from django.template import loader
 from datetime import datetime
 from django.contrib.auth.hashers import make_password
+from apps.users.permissions import get_access
 from django.db.models import Min, Sum, Max, Q, Count, F, Prefetch
 from django.db.models.functions import Coalesce
 # This is the default low-level cache.
@@ -792,6 +793,87 @@ def update_worker(request):
             return _worker_error(str(exc))
         return JsonResponse({'success': True}, status=HTTPStatus.OK)
     return _worker_error('Peticion incorrecta')
+
+
+def _admin_required(request):
+    if not get_access(request.user).can_manage:
+        return JsonResponse(
+            {'error': 'Solo un administrador puede realizar esta acción.'},
+            status=HTTPStatus.FORBIDDEN,
+        )
+    return None
+
+
+def _employee_account(employee_id):
+    try:
+        employee = Employee.objects.get(pk=int(employee_id))
+    except (Employee.DoesNotExist, ValueError, TypeError):
+        return None, 'El trabajador no existe.'
+    worker = (
+        Worker.objects.select_related('user')
+        .filter(employee=employee, user__isnull=False)
+        .order_by('-id')
+        .first()
+    )
+    if worker is None or worker.user_id is None:
+        return None, 'Este trabajador no tiene usuario.'
+    return worker.user, None
+
+
+def _protect_account(request, account):
+    if account.is_superuser and not request.user.is_superuser:
+        return 'No puedes modificar la cuenta de un superusuario.'
+    return None
+
+
+def employee_set_password(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Petición incorrecta'}, status=HTTPStatus.BAD_REQUEST)
+    denied = _admin_required(request)
+    if denied:
+        return denied
+    password = (request.POST.get('password') or '').strip()
+    confirm = (request.POST.get('password_confirm') or '').strip()
+    if len(password) < 6:
+        return JsonResponse(
+            {'error': 'La contraseña debe tener al menos 6 caracteres.'},
+            status=HTTPStatus.BAD_REQUEST,
+        )
+    if password != confirm:
+        return JsonResponse({'error': 'Las contraseñas no coinciden.'}, status=HTTPStatus.BAD_REQUEST)
+    account, error = _employee_account(request.POST.get('employee'))
+    if error:
+        return JsonResponse({'error': error}, status=HTTPStatus.BAD_REQUEST)
+    protected = _protect_account(request, account)
+    if protected:
+        return JsonResponse({'error': protected}, status=HTTPStatus.FORBIDDEN)
+    account.set_password(password)
+    account.save(update_fields=['password'])
+    if account.pk == request.user.pk:
+        update_session_auth_hash(request, account)
+    return JsonResponse({'success': True}, status=HTTPStatus.OK)
+
+
+def employee_toggle_active(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Petición incorrecta'}, status=HTTPStatus.BAD_REQUEST)
+    denied = _admin_required(request)
+    if denied:
+        return denied
+    account, error = _employee_account(request.POST.get('employee'))
+    if error:
+        return JsonResponse({'error': error}, status=HTTPStatus.BAD_REQUEST)
+    protected = _protect_account(request, account)
+    if protected:
+        return JsonResponse({'error': protected}, status=HTTPStatus.FORBIDDEN)
+    if account.pk == request.user.pk and account.is_active:
+        return JsonResponse(
+            {'error': 'No puedes desactivar tu propio usuario.'},
+            status=HTTPStatus.BAD_REQUEST,
+        )
+    account.is_active = not account.is_active
+    account.save(update_fields=['is_active'])
+    return JsonResponse({'success': True, 'is_active': account.is_active}, status=HTTPStatus.OK)
 
 
 def get_subsidiary(request):

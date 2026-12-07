@@ -28,6 +28,15 @@
         </div>
 
         <div class="card-body p-0 p-md-3" style="background-color: #e3f2fd;">
+            <div class="d-flex flex-wrap align-items-center px-2 px-md-1 pt-3 pb-2" id="employee-status-filter">
+                <span class="small font-weight-bold mr-2 mb-2" style="color:#0d47a1;">Estado</span>
+                <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Filtrar por estado">
+                    <button type="button" class="btn btn-primary" data-status="all">Todos</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="active">Activos</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="inactive">Inactivos</button>
+                </div>
+                <span class="small text-muted ml-md-3 mb-2">Los inactivos no pueden iniciar sesión.</span>
+            </div>
             <div id="employee-grid-list" class="employee-datatable-wrapper">{% include "hrm/employee_grid_list.html" %}</div>
         </div>
     </div>
@@ -35,6 +44,49 @@
 
 <div class="modal fade bd-example-modal-lg" id="creation" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true"></div>
 <div class="modal fade" id="edition" tabindex="-1" role="dialog" aria-labelledby="ModalHelpTitle" aria-hidden="true"></div>
+
+{% if can_manage_permissions %}
+<div class="modal fade" id="modal-employee-password" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-header border-0 py-4" style="background: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%);">
+                <h5 class="modal-title text-white mb-0">
+                    <i class="fas fa-key mr-2"></i>Cambiar contraseña
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="employee-password-form" method="post" action="{% url 'hrm:employee_set_password' %}">
+                {% csrf_token %}
+                <input type="hidden" name="employee" id="pwd-employee" value="">
+                <div class="modal-body py-4 px-4">
+                    <p class="text-muted small mb-3">Usuario: <strong id="pwd-user-label"></strong></p>
+                    <div class="form-group">
+                        <label class="font-weight-bold" for="pwd-value">Nueva contraseña</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="pwd-value" name="password" minlength="6" required autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+                            <div class="input-group-append">
+                                <button class="btn btn-outline-secondary js-toggle-secret" type="button" data-target="#pwd-value" tabindex="-1"><i class="fas fa-eye"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold" for="pwd-confirm">Confirmar contraseña</label>
+                        <input type="password" class="form-control" id="pwd-confirm" name="password_confirm" minlength="6" required autocomplete="new-password">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 bg-light py-3 px-4">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal" style="border-radius: 10px;">Cerrar</button>
+                    <button type="submit" class="btn btn-primary" id="btn-employee-password" style="border-radius: 10px;">
+                        <i class="fas fa-save mr-1"></i> Guardar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <style>
     .form-control:focus {
@@ -55,6 +107,12 @@
     }
     #employee-data-grid tbody tr:hover {
         background-color: rgba(227, 242, 253, 0.6);
+    }
+    #employee-data-grid tbody tr.employee-row-inactive {
+        background-color: #fafafa;
+    }
+    #employee-data-grid tbody tr.employee-row-inactive td {
+        color: #78909c;
     }
     /* Tabla en mayúsculas excepto columna Usuario */
     .employee-table-uppercase tbody td {
@@ -99,22 +157,151 @@
 {% block extrajs %}
 <script type="text/javascript">
     var $ = jQuery.noConflict();
+    var employeeStatusFilter = 'all';
 
-    $('#employee-data-grid').DataTable({
-        columnDefs: [{ orderable: false, targets: 0 }, { orderable: false, targets: -1 }],
-        language: {
-            url: '//cdn.datatables.net/plug-ins/1.10.24/i18n/Spanish.json'
-        },
-        order: [[1, 'asc']],
-        pageLength: 25,
-        responsive: true
+    $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+        if (!settings.nTable || settings.nTable.id !== 'employee-data-grid') {
+            return true;
+        }
+        if (employeeStatusFilter === 'all') {
+            return true;
+        }
+        var row = settings.aoData[dataIndex] && settings.aoData[dataIndex].nTr;
+        if (!row) {
+            return true;
+        }
+        return row.getAttribute('data-status') === employeeStatusFilter;
     });
 
+    function initEmployeeTable() {
+        var $table = $('#employee-data-grid');
+        if (!$table.length || $.fn.DataTable.isDataTable($table)) {
+            return;
+        }
+        $table.DataTable({
+            columnDefs: [{ orderable: false, targets: 0 }, { orderable: false, targets: -1 }],
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.10.24/i18n/Spanish.json'
+            },
+            order: [[1, 'asc']],
+            pageLength: 25,
+            responsive: true
+        });
+    }
+
     function refreshTable() {
+        var $table = $('#employee-data-grid');
+        if (!$table.length) {
+            return;
+        }
+        if ($.fn.DataTable.isDataTable($table)) {
+            $table.DataTable().draw();
+            return;
+        }
+        initEmployeeTable();
+    }
+
+    function reloadEmployeeGrid() {
+        $.ajax({
+            url: '{% url "hrm:json_employee_list" %}',
+            dataType: 'json',
+            type: 'GET',
+            success: function (response) {
+                $('#employee-grid-list').html(response.result);
+                refreshTable();
+            },
+            error: function () {
+                toastr.error('No se pudo actualizar la lista.');
+            }
+        });
+    }
+
+    initEmployeeTable();
+
+    $('#employee-status-filter').on('click', 'button', function () {
+        employeeStatusFilter = $(this).data('status');
+        $('#employee-status-filter button').removeClass('btn-primary').addClass('btn-outline-primary');
+        $(this).removeClass('btn-outline-primary').addClass('btn-primary');
         if ($.fn.DataTable.isDataTable('#employee-data-grid')) {
             $('#employee-data-grid').DataTable().draw();
         }
-    }
+    });
+
+    $(document).on('click', '.js-toggle-secret', function () {
+        var input = $($(this).data('target'));
+        var hidden = input.attr('type') === 'password';
+        input.attr('type', hidden ? 'text' : 'password');
+        $(this).find('i').toggleClass('fa-eye', !hidden).toggleClass('fa-eye-slash', hidden);
+    });
+
+    $(document).on('click', '.js-employee-password', function (event) {
+        event.preventDefault();
+        $('#pwd-employee').val($(this).data('employee'));
+        $('#pwd-user-label').text($(this).data('username'));
+        $('#pwd-value, #pwd-confirm').val('');
+        $('#modal-employee-password').modal('show');
+    });
+
+    $('#employee-password-form').on('submit', function (event) {
+        event.preventDefault();
+        var password = $('#pwd-value').val();
+        var confirm = $('#pwd-confirm').val();
+        if (password.length < 6) {
+            toastr.error('La contraseña debe tener al menos 6 caracteres.');
+            return;
+        }
+        if (password !== confirm) {
+            toastr.error('Las contraseñas no coinciden.');
+            return;
+        }
+        var $button = $('#btn-employee-password');
+        $button.prop('disabled', true);
+        $.ajax({
+            url: $(this).attr('action'),
+            type: 'POST',
+            data: $(this).serialize(),
+            success: function () {
+                toastr.success('Contraseña actualizada.');
+                $('#modal-employee-password').modal('hide');
+            },
+            error: function (jqXhr) {
+                var message = (jqXhr.responseJSON && jqXhr.responseJSON.error) || 'No se pudo cambiar la contraseña.';
+                toastr.error(message);
+            },
+            complete: function () {
+                $button.prop('disabled', false);
+            }
+        });
+    });
+
+    $(document).on('click', '.js-employee-toggle', function (event) {
+        event.preventDefault();
+        var $item = $(this);
+        var active = String($item.data('active')) === '1';
+        var username = $item.data('username');
+        var message = active
+            ? '¿Desactivar el usuario ' + username + '? No podrá iniciar sesión.'
+            : '¿Activar el usuario ' + username + '?';
+        if (!window.confirm(message)) {
+            return;
+        }
+        $.ajax({
+            url: '{% url "hrm:employee_toggle_active" %}',
+            type: 'POST',
+            data: {
+                csrfmiddlewaretoken: '{{ csrf_token }}',
+                employee: $item.data('employee')
+            },
+            success: function () {
+                toastr.success(active ? 'Usuario desactivado.' : 'Usuario activado.');
+                reloadEmployeeGrid();
+            },
+            error: function (jqXhr) {
+                var message = (jqXhr.responseJSON && jqXhr.responseJSON.error) || 'No se pudo cambiar el estado.';
+                toastr.error(message);
+            }
+        });
+    });
 
     function showModalDelete(url) {
         $('#delete').load(url, function () { $(this).modal('show'); });

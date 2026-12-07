@@ -170,6 +170,14 @@ class Employee(models.Model):
         # return str(self.names) + ' ' + str(self.paternal_last_name) + ' ' + str(self.maternal_last_name)
         return '{} {} {}'.format(self.names, self.paternal_last_name, self.maternal_last_name)
 
+    def primary_worker(self):
+        """Trabajador más reciente. Usa el prefetch de la lista cuando ya está cargado."""
+        prefetched = getattr(self, '_prefetched_objects_cache', None)
+        if prefetched and 'worker_set' in prefetched:
+            workers = prefetched['worker_set']
+            return workers[0] if workers else None
+        return self.worker_set.select_related('user').order_by('-id').first()
+
     class Meta:
         verbose_name = 'Datos personales del trabajador'
         verbose_name_plural = 'Datos personales de los trabajadores'
