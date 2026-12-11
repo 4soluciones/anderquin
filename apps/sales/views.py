@@ -4963,104 +4963,105 @@ def get_details_by_bill(request):
     except Bill.DoesNotExist:
         return JsonResponse({'error': 'Factura no encontrada.'}, status=HTTPStatus.NOT_FOUND)
 
-    details_bill = BillDetail.objects.filter(bill=bill_obj).select_related('product', 'unit')
-    unit_reference_cache = {}
-    for d in details_bill:
-        cache_key_product = f"{d.product.id}"
-        if cache_key_product not in unit_reference_cache:
-            bill_detail_comprado = BillDetail.objects.filter(
-                bill=bill_obj, product=d.product, status_quantity='C'
-            ).select_related('unit').first()
-            if not bill_detail_comprado:
-                unit_reference = d.unit
-            else:
-                unit_comprada = bill_detail_comprado.unit
-                quantity_minimum_comprada = d.product.productdetail_set.filter(unit=unit_comprada).values_list(
-                    'quantity_minimum', flat=True).first()
-                if quantity_minimum_comprada is None:
-                    unit_reference = unit_comprada
-                else:
-                    unit_reference = d.product.productdetail_set.filter(
-                        quantity_minimum__gt=quantity_minimum_comprada
-                    ).exclude(unit__name='UND').order_by('quantity_minimum').first()
-                    if not unit_reference:
-                        unit_reference = unit_comprada
-                    else:
-                        unit_reference = unit_reference.unit
-            unit_reference_cache[cache_key_product] = unit_reference
+    details_bill = list(
+        BillDetail.objects.filter(bill=bill_obj)
+        .select_related('product', 'unit')
+        .prefetch_related('billdetailbatch_set__unit', 'billdetailbatch_set__order')
+        .order_by('product__name', 'id')
+    )
 
+    # Factor de conversión a unidad mínima por (producto, unidad), con caché.
+    qty_min_cache = {}
+
+    def get_qty_min(product_id, unit_id):
+        key = (product_id, unit_id)
+        if key not in qty_min_cache:
+            value = ProductDetail.objects.filter(product_id=product_id, unit_id=unit_id).values_list(
+                'quantity_minimum', flat=True).first()
+            qty_min_cache[key] = value if value else decimal.Decimal('1')
+        return qty_min_cache[key]
+
+    # Unidad de referencia por producto: la unidad con la que se compró (status C).
+    unit_reference_by_product = {}
+    for d in details_bill:
+        if d.status_quantity == 'C' and d.product_id not in unit_reference_by_product:
+            unit_reference_by_product[d.product_id] = d.unit
+    for d in details_bill:
+        unit_reference_by_product.setdefault(d.product_id, d.unit)
+
+    # Notas de crédito emitidas sobre esta factura, por producto.
+    credit_note_by_product = {}
+    for cnd in CreditNoteDetail.objects.filter(credit_note__bill_note=bill_obj).select_related(
+            'credit_note', 'credit_note__bill').order_by('credit_note__id'):
+        cn = cnd.credit_note
+        credit_note_by_product[cnd.product_id] = {
+            'number': f"{cn.credit_note_serial}-{cn.credit_note_number}",
+            'bill_applied': str(cn.bill) if cn.bill_id else 'Sin aplicar',
+        }
+
+    # Agrupar por (producto, estado) conservando el orden.
+    groups = {}
+    for d in details_bill:
+        groups.setdefault((d.product_id, d.status_quantity), []).append(d)
+
+    status_order = {'C': 0, 'I': 1, 'V': 2, 'D': 3}
     details_dict = []
-    for d in details_bill:
-        unit_reference = unit_reference_cache[f"{d.product.id}"]
-        quantity_minimum_ref = d.product.productdetail_set.filter(unit=unit_reference).values_list(
-            'quantity_minimum', flat=True).first()
-        if quantity_minimum_ref is None or quantity_minimum_ref == 0:
-            total_quantity_reference = 0
-        else:
-            total_quantity_reference = d.quantity / quantity_minimum_ref
+    summary = {'C': 0, 'I': 0, 'V': 0, 'D': 0}
+    for (product_id, status_quantity), group_details in groups.items():
+        d = group_details[0]
+        unit_reference = unit_reference_by_product[product_id]
 
-        credit_note_details = []
-        quantity_credit_note = 0
-        if d.status_quantity == 'D':
-            credit_note_details = CreditNoteDetail.objects.filter(
-                product=d.product, credit_note__bill=bill_obj
-            ).select_related('unit')
-            quantity_credit_note = credit_note_details.aggregate(total=Sum('quantity'))['total'] or 0
+        quantity_parts = []
+        quantity_und_display = decimal.Decimal('0')
+        for bd in group_details:
+            quantity_und_display += bd.quantity * get_qty_min(bd.product_id, bd.unit_id)
+            quantity_parts.append(f"{round(bd.quantity, 2)} {bd.unit.description}")
+        quantity_display = " + ".join(quantity_parts) if quantity_parts else "0"
+        show_conversion_und = unit_reference.name != 'UND' and quantity_und_display > 0
 
-        order_detail = None
-        if d.status_quantity == 'V':
-            bill_detail_batch = BillDetailBatch.objects.filter(bill_detail=d).first()
-            if bill_detail_batch and bill_detail_batch.order_id:
-                order_detail = Order.objects.filter(id=bill_detail_batch.order_id).first()
+        seen_batches = set()
+        details_batch = []
+        for bd in group_details:
+            for b in bd.billdetailbatch_set.all():
+                batch_key = (b.batch_number, b.order_id)
+                if batch_key in seen_batches:
+                    continue
+                seen_batches.add(batch_key)
+                order_number = ''
+                order_number_bill = ''
+                if b.order:
+                    order_number = b.order.id
+                    if b.order.serial:
+                        order_number_bill = f"{b.order.serial}-{b.order.correlative or ''}"
+                details_batch.append({
+                    'id': b.id,
+                    'batch_number': b.batch_number or '',
+                    'batch_expiration': b.batch_expiration_date,
+                    'batch_quantity': b.quantity,
+                    'batch_unit': b.unit.description if b.unit else '',
+                    'order_number': order_number,
+                    'order_number_bill': order_number_bill,
+                })
 
-        product_id = d.product.id
-        cache_key = f"{product_id}_{d.status_quantity}"
-        quantity_current = 0
-        quantity_current_und = 0
-        if cache_key not in unit_reference_cache:
-            if d.status_quantity == 'C':
-                quantity_current = BillDetail.objects.filter(
-                    bill=bill_obj, status_quantity='C', product=d.product
-                ).aggregate(total=Sum('quantity'))['total'] or 0
-            elif d.status_quantity == 'I':
-                quantity_current = BillDetail.objects.filter(
-                    bill=bill_obj, status_quantity='I', product=d.product
-                ).aggregate(total=Sum('quantity'))['total'] or 0
-            elif d.status_quantity == 'D':
-                quantity_current = quantity_credit_note
-            elif d.status_quantity == 'V':
-                quantity_current = BillDetailBatch.objects.filter(
-                    bill_detail=d, bill_detail__status_quantity='V', product=d.product
-                ).aggregate(total=Sum('quantity'))['total'] or 0
-            quantity_current_und = quantity_current
-            if quantity_minimum_ref and quantity_minimum_ref != 0:
-                quantity_current = quantity_current / quantity_minimum_ref
-            unit_reference_cache[cache_key] = {'quantity': quantity_current, 'quantity_und': quantity_current_und}
-        else:
-            quantity_current = unit_reference_cache[cache_key]['quantity']
-            quantity_current_und = unit_reference_cache[cache_key]['quantity_und']
-
+        credit_note = credit_note_by_product.get(product_id) if status_quantity == 'D' else None
+        summary[status_quantity] = summary.get(status_quantity, 0) + 1
         details_dict.append({
             'id': d.id,
-            'product_name': d.product.name,
-            'quantity': d.quantity,
-            'unit_name': d.unit.name,
-            'unit_description': d.unit.description,
-            'price_unit': d.price_unit,
-            'total': d.amount(),
-            'status_quantity': d.status_quantity,
-            'status_quantity_display': d.get_status_quantity_display(),
-            'credit_note_details': credit_note_details,
-            'quantity_credit_note': quantity_credit_note,
-            'order_detail': order_detail,
-            'total_quantity_reference': total_quantity_reference,
-            'quantity_minimum_ref': quantity_minimum_ref,
-            'quantity_current': quantity_current,
-            'quantity_current_und': quantity_current_und,
+            'product': d.product.name,
+            'status_quantity': status_quantity,
+            'status_display': d.get_status_quantity_display(),
+            'quantity_display': quantity_display,
+            'quantity_und_display': quantity_und_display,
+            'show_conversion_und': show_conversion_und,
+            'details_batch': details_batch,
+            'credit_note': credit_note['number'] if credit_note else '',
+            'bill_applied': credit_note['bill_applied'] if credit_note else '',
         })
 
+    details_dict.sort(key=lambda x: (x['product'], status_order.get(x['status_quantity'], 9)))
+
     t = loader.get_template('sales/details_bill.html')
-    c = ({'details_dict': details_dict, 'bill_obj': bill_obj})
+    c = {'details_dict': details_dict, 'bill_obj': bill_obj, 'summary': summary}
     return JsonResponse({'success': True, 'grid': t.render(c, request)}, status=HTTPStatus.OK)
 
 def get_bills_in_warehouse(request):

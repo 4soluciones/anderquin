@@ -1,0 +1,10 @@
+{% if dt.status_quantity == 'D' %}
+    {% if dt.credit_note %}
+        <small class="d-block text-primary font-weight-bold"><i class="fas fa-receipt mr-1"></i>NC: {{ dt.credit_note|upper }}</small>
+        <small class="d-block text-muted">Aplicada a: {{ dt.bill_applied }}</small>
+    {% else %}
+        <button type="button" class="btn btn-danger btn-sm generate-credit-note" pk="{{ dt.id }}" bill="{{ bill_obj.id }}">
+            <i class="fas fa-file-invoice mr-1"></i>Nota de Crédito
+        </button>
+    {% endif %}
+{% endif %}

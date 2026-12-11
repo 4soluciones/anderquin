@@ -10,10 +10,19 @@
         <div class="card border-0 shadow-lg mb-4 overflow-hidden" style="border-radius: 15px;">
             <div class="card-header py-3 position-relative" style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%);">
                 <div class="row align-items-center">
-                    <div class="col-md-8">
+                    <div class="col-md-7">
                         <h3 class="text-white mb-0 font-weight-bold roboto-condensed-regular">
                             <i class="fas fa-warehouse mr-2"></i> LOGÍSTICA - LISTADO DE FACTURAS EN ALMACÉN
                         </h3>
+                        <small class="text-white-50">{{ bill_dict|length }} factura{{ bill_dict|length|pluralize }} en almacén</small>
+                    </div>
+                    <div class="col-md-5 mt-2 mt-md-0">
+                        <div class="input-group">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
+                            </div>
+                            <input type="text" id="bill-search" class="form-control border-0" placeholder="Buscar por factura, pedido, proveedor o dirección...">
+                        </div>
                     </div>
                 </div>
             </div>
@@ -45,6 +54,13 @@
         #purchase-list-with-bill th {
             border-color: #bbdefb !important;
         }
+        #purchase-list-with-bill tr.bill-row.row-open > td {
+            background-color: #e3f2fd;
+            border-bottom-color: transparent !important;
+        }
+        #purchase-list-with-bill tr.show-detail > td {
+            background-color: #e3f2fd;
+        }
     </style>
 
 {% endblock body %}
@@ -54,49 +70,71 @@
     <script type="text/javascript">
 
         $(document).on('click', '.btn-show-detail', function () {
-            let bill_id = $(this).attr('pk');
-            let _table = $(this).closest('td').parent('tr').next('tr').children('td.table-details-bill');
-            let _icon = $(this).find('i.see-icon')
+            let $btn = $(this);
+            let bill_id = $btn.attr('pk');
+            let $row = $btn.closest('tr');
+            let $detailRow = $row.next('tr.show-detail');
+            let $td = $detailRow.children('td.table-details-bill');
 
-            if (_icon.hasClass("fas fa-sort-down fa-lg")) {
-                _icon.removeClass('fas fa-sort-down fa-lg');
-                _icon.addClass('fas fa-sort-up fa-lg')
-
-                openDetail(bill_id, _table)
-            } else {
-                _icon.removeClass('fas fa-sort-up fa-lg');
-                _icon.addClass('fas fa-sort-down fa-lg');
-
-                closeDetail(_table)
+            if ($btn.hasClass('active')) {
+                setDetailButton($btn, false);
+                $row.removeClass('row-open');
+                $detailRow.hide();
+                return;
             }
-        });
+            if ($btn.data('loading')) return;
+            $btn.data('loading', true).prop('disabled', true);
+            $btn.find('.see-icon').attr('class', 'fas fa-spinner fa-spin see-icon mr-1');
 
-        function openDetail(bill_id, _table) {
             $.ajax({
                 url: '/sales/get_details_by_bill/',
-                async: true,
                 dataType: 'json',
                 type: 'GET',
                 data: {'bill_id': bill_id},
                 success: function (response) {
                     if (response.success && response.grid) {
-                        _table.html(response.grid);
-                        _table.parent('tr').slideDown("fast");
+                        $td.html(response.grid);
+                        $detailRow.show();
+                        $row.addClass('row-open');
+                        setDetailButton($btn, true);
                     } else {
+                        setDetailButton($btn, false);
                         toastr.error(response.error || 'No se pudo cargar el detalle.', '¡ERROR!');
                     }
                 },
                 error: function (jqXhr) {
+                    setDetailButton($btn, false);
                     let msg = 'No se pudo cargar el detalle.';
                     if (jqXhr.responseJSON) { msg = jqXhr.responseJSON.error || jqXhr.responseJSON.detalle || msg; }
                     toastr.error(msg, '¡ERROR!');
+                },
+                complete: function () {
+                    $btn.data('loading', false).prop('disabled', false);
                 }
             });
+        });
+
+        function setDetailButton($btn, open) {
+            $btn.toggleClass('active', open)
+                .toggleClass('btn-primary', open)
+                .toggleClass('btn-outline-primary', !open);
+            $btn.find('.see-icon').attr('class', (open ? 'fas fa-chevron-up' : 'fas fa-chevron-down') + ' see-icon mr-1');
+            $btn.find('.btn-label').text(open ? 'Ocultar' : 'Ver Detalle');
         }
 
-        function closeDetail($td) {
-            $td.parent('tr').slideUp("fast");
-        }
+        $(document).on('input', '#bill-search', function () {
+            let value = $(this).val().trim().toUpperCase();
+            $('#purchase-list-with-bill tbody tr.bill-row').each(function () {
+                let $row = $(this);
+                let match = !value || $row.text().toUpperCase().indexOf(value) !== -1;
+                $row.toggle(match);
+                if (!match) {
+                    $row.next('tr.show-detail').hide();
+                } else if ($row.find('.btn-show-detail').hasClass('active')) {
+                    $row.next('tr.show-detail').show();
+                }
+            });
+        });
 
         $(document).on('click', '.generate-credit-note', function () {
             let bill_detail_id = $(this).attr('pk');

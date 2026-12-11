@@ -18,7 +18,7 @@
                     </thead>
                     <tbody id="body-finances-bill" style="font-size: 0.875rem; color: #1565c0; background-color: #f5fafd;">
                         {% for b in bill_dict %}
-                            <tr class="text-center details border-bottom" pk="{{ b.id }}" style="background-color: #ffffff;">
+                            <tr class="text-center details border-bottom bill-row" pk="{{ b.id }}" style="background-color: #ffffff;">
                                 <td class="align-middle">
                                     <span class="text-muted">{{ b.register_date|date:'d/m/Y' }}</span>
                                 </td>
@@ -54,16 +54,14 @@
                                 </td>
                                 <td class="align-middle">
                                     <div class="btn-group" role="group" aria-label="Acciones">
-                                        <button type="button" class="btn btn-sm btn-outline-primary btn-show-detail font-weight-bold" pk="{{ b.id }}" style="border-radius: 6px;">
-                                            <i class="fas fa-sort-down fa-lg see-icon"></i> Ver Detalle
+                                        <button type="button" class="btn btn-sm btn-outline-primary btn-show-detail font-weight-bold" pk="{{ b.id }}" style="border-radius: 6px; min-width: 120px;">
+                                            <i class="fas fa-chevron-down see-icon mr-1"></i> <span class="btn-label">Ver Detalle</span>
                                         </button>
                                     </div>
                                 </td>
                             </tr>
                             <tr class="show-detail" pk="{{ b.id }}" style="display: none; background-color: #e8f4fc;">
-                                <td colspan="1"></td>
-                                <td colspan="6" class="table-details-bill p-0"></td>
-                                <td colspan="1"></td>
+                                <td colspan="8" class="table-details-bill p-0 text-left"></td>
                             </tr>
                         {% endfor %}
                     </tbody>
