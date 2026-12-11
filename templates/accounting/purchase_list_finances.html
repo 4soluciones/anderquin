@@ -49,15 +49,32 @@
             </div>
             <div class="card-body border-bottom" style="background-color: #f0f8fc;">
                 <form id="filter-form" class="row align-items-end">
-                    <div class="col-md-3 mb-2 mb-md-0">
+                    <div class="col-md-2 mb-2 mb-md-0">
                         <label class="small font-weight-bold text-uppercase mb-1" style="color: #0d47a1;">Fecha Inicio</label>
                         <input type="date" id="start_date" class="form-control shadow-sm" style="border-color: #bbdefb; border-radius: 12px;" value="{{ start_date }}">
                     </div>
-                    <div class="col-md-3 mb-2 mb-md-0">
+                    <div class="col-md-2 mb-2 mb-md-0">
                         <label class="small font-weight-bold text-uppercase mb-1" style="color: #0d47a1;">Fecha Fin</label>
                         <input type="date" id="end_date" class="form-control shadow-sm" style="border-color: #bbdefb; border-radius: 12px;" value="{{ end_date }}">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-5 mb-2 mb-md-0" id="invoice-search-group">
+                        <label class="small font-weight-bold text-uppercase mb-1" style="color: #0d47a1;">Buscar Factura</label>
+                        <div class="input-group shadow-sm invoice-search-group">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white"><i class="fas fa-search" style="color: #0d47a1;"></i></span>
+                            </div>
+                            <input type="text" id="invoice_search" class="form-control"
+                                   placeholder="Proveedor, N° comprobante, N° pedido o RUC..."
+                                   autocomplete="off">
+                            <div class="input-group-append">
+                                <button type="button" id="btn-clear-invoice-search" class="btn btn-outline-secondary bg-white"
+                                        title="Limpiar búsqueda">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
                         <button type="button" id="btn-filter" class="btn btn-primary px-4 font-weight-bold shadow-sm btn-sales-rounded">
                             <i class="fas fa-search mr-1"></i> FILTRAR
                         </button>
@@ -146,6 +163,27 @@
         }
         .finances-page .btn-outline-primary {
             border-width: 2px;
+        }
+        .finances-page .invoice-search-group .input-group-text,
+        .finances-page .invoice-search-group .form-control,
+        .finances-page .invoice-search-group .btn {
+            border-color: #bbdefb;
+        }
+        .finances-page .invoice-search-group .input-group-text {
+            border-right: 0;
+        }
+        .finances-page .invoice-search-group .form-control {
+            border-left: 0;
+        }
+        .finances-page .invoice-search-group .form-control:focus {
+            border-color: #1e88e5;
+            box-shadow: none;
+        }
+        .finances-page .invoice-search-group .input-group-prepend .input-group-text {
+            border-radius: 12px 0 0 12px;
+        }
+        .finances-page .invoice-search-group .input-group-append .btn {
+            border-radius: 0 12px 12px 0;
         }
         .finances-page #purchase-list-finances thead th,
         .finances-page #purchase-list-with-bill thead th {
@@ -262,6 +300,7 @@
         function getBillList() {
             let start = $('#start_date').val();
             let end = $('#end_date').val();
+            let search = $('#invoice_search').val();
             
             $('#purchases-with-bill-grid').empty();
             $('#loader-bill').show();
@@ -272,7 +311,8 @@
                 type: 'GET',
                 data: {
                     'start_date': start,
-                    'end_date': end
+                    'end_date': end,
+                    'search': search
                 },
                 success: function (response) {
                     if (response.success) {
@@ -312,11 +352,46 @@
         $(document).on('click', '#btn-reset', function() {
             $('#start_date').val('');
             $('#end_date').val('');
-            getPurchaseList();
+            $('#invoice_search').val('');
+            if ($('#purchase-list-tab').hasClass('active')) {
+                getPurchaseList();
+            } else {
+                getBillList();
+            }
+        });
+
+        // Buscador de facturas con pequeña espera para no consultar en cada tecla
+        let invoiceSearchTimer = null;
+        $(document).on('input', '#invoice_search', function () {
+            clearTimeout(invoiceSearchTimer);
+            invoiceSearchTimer = setTimeout(function () {
+                if ($('#bill-purchase-tab').hasClass('active')) {
+                    getBillList();
+                }
+            }, 400);
+        });
+
+        $(document).on('keypress', '#invoice_search', function (e) {
+            if (e.which === 13) {
+                e.preventDefault();
+                clearTimeout(invoiceSearchTimer);
+                getBillList();
+            }
+        });
+
+        $(document).on('click', '#btn-clear-invoice-search', function () {
+            clearTimeout(invoiceSearchTimer);
+            $('#invoice_search').val('');
+            getBillList();
         });
 
         $(document).on('click', '#bill-purchase-tab', function () {
+            $('#invoice-search-group').removeClass('d-none');
             getBillList();
+        });
+
+        $(document).on('click', '#purchase-list-tab', function () {
+            $('#invoice-search-group').addClass('d-none');
         });
 
         $(document).on('click', '.bill-manual-create', function () {

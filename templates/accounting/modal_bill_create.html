@@ -155,11 +155,35 @@
                                                 </div>
                                             </div>
 
-                                            <div class="row mt-4">
+                                            <div class="row mt-3 align-items-center">
+                                                <div class="col-md-6">
+                                                    <div class="input-group input-group-sm shadow-sm oc-search-group">
+                                                        <div class="input-group-prepend">
+                                                            <span class="input-group-text bg-white border-right-0"><i class="fas fa-search" style="color: #0d47a1;"></i></span>
+                                                        </div>
+                                                        <input type="text" id="oc-quick-search" class="form-control border-left-0"
+                                                               placeholder="Buscar orden de compra: N° O/C, cliente o producto..."
+                                                               autocomplete="off">
+                                                        <div class="input-group-append">
+                                                            <button type="button" id="btn-clear-oc-search" class="btn btn-outline-secondary bg-white"
+                                                                    title="Limpiar búsqueda">
+                                                                <i class="fas fa-times"></i>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6 text-md-right mt-2 mt-md-0">
+                                                    <span class="small text-muted">
+                                                        <i class="fas fa-check-double mr-1"></i>Puede marcar varias órdenes. El filtro no quita las ya elegidas.
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div class="row mt-3">
                                                 <div class="col-12">
                                                     <div class="table-responsive" style="max-height: 250px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
                                                         <table class="table table-hover mb-0" id="table-available-oc">
-                                                            <thead class="bg-light sticky-top">
+                                                            <thead class="bg-light">
                                                                 <tr class="small text-muted text-uppercase">
                                                                     <th style="width: 40px"></th>
                                                                     <th style="width: 150px">N° O/C</th>
@@ -174,6 +198,14 @@
                                                                 </tr>
                                                             </tbody>
                                                         </table>
+                                                    </div>
+                                                    <div id="oc-selected-bar" class="d-none mt-2">
+                                                        <div class="d-flex align-items-center flex-wrap">
+                                                            <span class="small font-weight-bold text-uppercase text-muted mr-2 mb-1">
+                                                                Seleccionadas (<span id="oc-selected-count">0</span>)
+                                                            </span>
+                                                            <div id="oc-selected-chips" class="d-flex flex-wrap"></div>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -544,6 +576,21 @@
     .bg-soft-primary {
         background-color: #eff6ff;
     }
+    .oc-search-group .input-group-text,
+    .oc-search-group .form-control,
+    .oc-search-group .btn {
+        border-color: #bbdefb;
+    }
+    .oc-search-group .form-control:focus {
+        border-color: #1e88e5;
+        box-shadow: none;
+    }
+    .oc-search-group .input-group-prepend .input-group-text {
+        border-radius: 10px 0 0 10px;
+    }
+    .oc-search-group .input-group-append .btn {
+        border-radius: 0 10px 10px 0;
+    }
     .transition-icon {
         transition: transform 0.3s ease;
     }
@@ -906,97 +953,259 @@
         dropdownParent: $('#modal-bill-create')
     });
 
+    let ocCatalog = [];
+    let selectedOCs = [];
+    let ocSearchTimer = null;
+    let ocLoadToken = 0;
+    let ocRendering = false;
+    let ocRequestGen = {};
+    let boundSupplierId = String($('#supplier_search_oc').val() || '');
+
+    function escapeOcText(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function isOcSelected(id) {
+        id = parseInt(id, 10);
+        return selectedOCs.some(function (oc) { return oc.id === id; });
+    }
+
+    function syncSelectedState() {
+        let ids = selectedOCs.map(function (oc) { return oc.id; });
+        $('#purchase_id').val(JSON.stringify(ids));
+        $('#purchases_numbers').val(selectedOCs.map(function (oc) { return oc.number; }).filter(Boolean).join(', '));
+        let $bar = $('#oc-selected-bar');
+        let $box = $('#oc-selected-chips');
+        $('#oc-selected-count').text(String(selectedOCs.length));
+        if (!selectedOCs.length) {
+            $bar.addClass('d-none');
+            $box.empty();
+            return;
+        }
+        $bar.removeClass('d-none');
+        $box.html(selectedOCs.map(function (oc) {
+            return '<span class="badge badge-primary mr-1 mb-1 py-2 px-2">' +
+                escapeOcText(oc.number || ('OC ' + oc.id)) +
+                ' <button type="button" class="btn btn-link btn-sm text-white p-0 ml-1 align-baseline oc-chip-remove" data-id="' + oc.id + '" title="Quitar esta orden">&times;</button></span>';
+        }).join(''));
+    }
+
+    function rememberInitialSelection() {
+        let seen = {};
+        $('#bill-details tr[purchase]').each(function () {
+            let id = parseInt($(this).attr('purchase'), 10);
+            if (!id || seen[id]) {
+                return;
+            }
+            seen[id] = true;
+            selectedOCs.push({
+                id: id,
+                number: $.trim($(this).find('td.item-number').first().text()),
+                address: ''
+            });
+        });
+        syncSelectedState();
+    }
+
+    function clearSelectedOrders() {
+        selectedOCs = [];
+        ocRequestGen = {};
+        $('#bill-details tr[purchase]').remove();
+        syncSelectedState();
+        let $field = $('#bill_delivery_address');
+        if (!$field.data('manual')) {
+            $field.val('');
+            $field.attr('data-auto', '');
+        }
+        sum_table();
+    }
+
     // Actualizar razón social y dirección al seleccionar/cambiar proveedor
     $(document).off('change', '#supplier_search_oc').on('change', '#supplier_search_oc', function() {
         let selectedOption = $(this).find('option:selected');
-        let supplierId = selectedOption.val();
+        let supplierId = String(selectedOption.val() || '');
         let supplierName = selectedOption.text();
         let supplierAddress = selectedOption.data('address') || '';
 
-        $('#supplier_id').val(supplierId || '');
+        $('#supplier_id').val(supplierId);
         $('#supplier_name').val(supplierName || '');
         $('#address').val(supplierAddress || '');
+
+        if (boundSupplierId && boundSupplierId !== supplierId) {
+            clearSelectedOrders();
+            ocCatalog = [];
+            $('#oc-quick-search').val('');
+            $('#body-available-oc').html('<tr><td colspan="5" class="text-center py-4 text-muted">Pulse BUSCAR para ver las órdenes del proveedor</td></tr>');
+        }
+        boundSupplierId = supplierId;
     });
 
-    // Búsqueda de OC en el modal
-    $(document).off('click', '#btn-search-oc-modal').on('click', '#btn-search-oc-modal', function() {
-        let supplier_id = $('#supplier_search_oc').val();
-        let start = $('#oc_start_date').val();
-        let end = $('#oc_end_date').val();
+    function renderAvailableOC() {
+        let term = String($('#oc-quick-search').val() || '').trim().toLowerCase();
+        let purchases = ocCatalog.filter(function (p) {
+            if (!term) {
+                return true;
+            }
+            let blob = [p.bill_number, p.client, p.date].concat((p.details || []).map(function (d) {
+                return d.product_name;
+            })).join(' ').toLowerCase();
+            return term.split(/\s+/).every(function (token) {
+                return blob.indexOf(token) !== -1;
+            });
+        });
 
-        if (!supplier_id) {
-            toastr.warning('Seleccione un proveedor');
+        let html = '';
+        if (!ocCatalog.length) {
+            html = '<tr><td colspan="5" class="text-center py-4 text-muted">Pulse BUSCAR para ver las órdenes del proveedor</td></tr>';
+        } else if (!purchases.length) {
+            html = '<tr><td colspan="5" class="text-center py-4 text-muted">Ninguna orden coincide con el filtro. Las ya seleccionadas siguen en el detalle.</td></tr>';
+        } else {
+            purchases.forEach(function (p) {
+                let productsStr = (p.details || []).map(function (d) {
+                    return '<span class="badge badge-light border mr-1 mb-1">' + escapeOcText(d.product_name) + ' (' + escapeOcText(d.pending_qty) + ')</span>';
+                }).join(' ');
+                let checked = isOcSelected(p.id);
+                html += '<tr class="oc-row' + (checked ? ' bg-soft-primary' : '') + '">' +
+                    '<td class="text-center"><input type="checkbox" class="check-oc-modal" data-id="' + p.id + '" data-number="' + escapeOcText(p.bill_number) + '" data-address="' + escapeOcText(p.delivery_address || '') + '"' + (checked ? ' checked' : '') + '></td>' +
+                    '<td class="font-weight-bold text-dark">' + escapeOcText(p.bill_number) + '</td>' +
+                    '<td>' + escapeOcText(p.date) + '</td>' +
+                    '<td>' + escapeOcText(p.client) + '</td>' +
+                    '<td style="max-width: 300px;">' + productsStr + '</td></tr>';
+            });
+        }
+        ocRendering = true;
+        $('#body-available-oc').html(html);
+        ocRendering = false;
+    }
+
+    function fetchAvailableOC(opts) {
+        let supplier_id = $('#supplier_search_oc').val();
+        let data = {};
+        if (supplier_id && opts && opts.useSupplier) {
+            data['supplier_id'] = supplier_id;
+        }
+        if (opts && opts.useDates) {
+            data['start_date'] = $('#oc_start_date').val();
+            data['end_date'] = $('#oc_end_date').val();
+        }
+        if (opts && opts.useTerm) {
+            let term = String($('#oc-quick-search').val() || '').trim();
+            if (term) {
+                data['search'] = term;
+            }
+        }
+        if (Object.keys(data).length === 0) {
             return;
         }
 
+        let token = ++ocLoadToken;
         $('#body-available-oc').html('<tr><td colspan="5" class="text-center py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Buscando...</td></tr>');
 
         $.ajax({
             url: '/accounting/get_pending_oc_ajax/',
             type: 'GET',
-            data: {
-                'supplier_id': supplier_id,
-                'start_date': start,
-                'end_date': end
-            },
+            data: data,
             success: function(response) {
+                if (token !== ocLoadToken) {
+                    return;
+                }
                 if (response.success) {
-                    let html = '';
-                    if (response.purchases.length === 0) {
-                        html = '<tr><td colspan="5" class="text-center py-4 text-muted">No se encontraron órdenes de compra pendientes</td></tr>';
-                    } else {
-                        response.purchases.forEach(p => {
-                            let productsStr = p.details.map(d => `<span class="badge badge-light border mr-1 mb-1">${d.product_name} (${d.pending_qty})</span>`).join(' ');
-                            
-                            // Verificar si esta OC ya está en el detalle
-                            let checked = '';
-                            let current_oc_ids = $('#purchase_id').val();
-                            if (current_oc_ids.includes(p.id.toString())) {
-                                checked = 'checked';
-                            }
-                            let deliveryAddress = String(p.delivery_address || '')
-                                .replace(/&/g, '&amp;')
-                                .replace(/"/g, '&quot;')
-                                .replace(/</g, '&lt;');
-
-                            html += `
-                                <tr class="${checked ? 'bg-soft-primary' : ''}">
-                                    <td class="text-center">
-                                        <input type="checkbox" class="check-oc-modal" data-id="${p.id}" data-number="${p.bill_number}" data-address="${deliveryAddress}" ${checked}>
-                                    </td>
-                                    <td class="font-weight-bold text-dark">${p.bill_number}</td>
-                                    <td>${p.date}</td>
-                                    <td>${p.client}</td>
-                                    <td style="max-width: 300px;">${productsStr}</td>
-                                </tr>
-                            `;
-                        });
-                    }
-                    $('#body-available-oc').html(html);
+                    ocCatalog = response.purchases || [];
+                    renderAvailableOC();
                 } else {
                     toastr.error(response.message);
                 }
             }
         });
+    }
+
+    $(document).off('click', '#btn-search-oc-modal').on('click', '#btn-search-oc-modal', function() {
+        let supplier_id = $('#supplier_search_oc').val();
+        if (!supplier_id) {
+            toastr.warning('Seleccione un proveedor');
+            return;
+        }
+        $('#oc-quick-search').val('');
+        fetchAvailableOC({ useDates: true, useSupplier: true });
     });
 
-    // Al marcar/desmarcar una OC en el modal
-    $(document).off('change', '.check-oc-modal').on('change', '.check-oc-modal', function() {
-        let isChecked = $(this).prop('checked');
-        let ocId = $(this).data('id');
-        let ocNumber = $(this).data('number');
-        let $tr_parent = $(this).closest('tr');
+    $(document).off('input', '#oc-quick-search').on('input', '#oc-quick-search', function() {
+        clearTimeout(ocSearchTimer);
+        if (ocCatalog.length) {
+            renderAvailableOC();
+            return;
+        }
+        ocSearchTimer = setTimeout(function() {
+            if (!$('#supplier_search_oc').val()) {
+                toastr.warning('Seleccione un proveedor');
+                return;
+            }
+            fetchAvailableOC({ useSupplier: true, useTerm: true });
+        }, 350);
+    });
+    $(document).off('click', '#btn-clear-oc-search').on('click', '#btn-clear-oc-search', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $('#oc-quick-search').val('');
+        clearTimeout(ocSearchTimer);
+        if (ocCatalog.length) {
+            renderAvailableOC();
+        } else {
+            $('#body-available-oc').html('<tr><td colspan="5" class="text-center py-4 text-muted">Pulse BUSCAR para ver las órdenes del proveedor</td></tr>');
+        }
+    });
 
+    $(document).off('click', '.check-oc-modal').on('click', '.check-oc-modal', function(e) {
+        e.stopPropagation();
+    });
+
+    $(document).off('change', '.check-oc-modal').on('change', '.check-oc-modal', function() {
+        if (ocRendering) {
+            return;
+        }
+        let isChecked = $(this).prop('checked');
+        let ocId = $(this).attr('data-id');
+        let $tr_parent = $(this).closest('tr');
         if (isChecked) {
             $tr_parent.addClass('bg-soft-primary');
-            fillDeliveryFromPurchase($(this).attr('data-address') || '');
-            addOCToDetails(ocId);
+            addOCToDetails({
+                id: ocId,
+                number: $(this).attr('data-number') || '',
+                address: $(this).attr('data-address') || ''
+            });
         } else {
             $tr_parent.removeClass('bg-soft-primary');
             let removedAddress = String($(this).attr('data-address') || '').trim();
             removeOCFromDetails(ocId);
             replaceAutoDelivery(removedAddress);
         }
+    });
+
+    $(document).off('click', '#body-available-oc tr').on('click', '#body-available-oc tr', function(e) {
+        if ($(e.target).closest('.check-oc-modal, .oc-chip-remove').length) {
+            return;
+        }
+        let $cb = $(this).find('.check-oc-modal').first();
+        if ($cb.length) {
+            $cb.prop('checked', !$cb.prop('checked'));
+            $cb.trigger('change');
+        }
+    });
+
+    $(document).off('click', '.oc-chip-remove').on('click', '.oc-chip-remove', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        let ocId = $(this).attr('data-id');
+        let removed = selectedOCs.find(function (oc) { return String(oc.id) === String(ocId); });
+        $('.check-oc-modal').filter(function () {
+            return String($(this).attr('data-id')) === String(ocId);
+        }).prop('checked', false).closest('tr').removeClass('bg-soft-primary');
+        removeOCFromDetails(ocId);
+        replaceAutoDelivery(removed ? removed.address : '');
     });
 
     function fillDeliveryFromPurchase(address) {
@@ -1030,12 +1239,13 @@
             return;
         }
         let next = '';
-        $('.check-oc-modal:checked').each(function () {
-            let addr = String($(this).attr('data-address') || '').trim();
+        selectedOCs.some(function (oc) {
+            let addr = String(oc.address || '').trim();
             if (addr) {
                 next = addr;
-                return false;
+                return true;
             }
+            return false;
         });
         if (next) {
             $field.val(next);
@@ -1046,73 +1256,87 @@
         }
     }
 
-    function addOCToDetails(ocId) {
-        // Primero, actualizar el input hidden de IDs de OC
-        let currentIds = JSON.parse($('#purchase_id').val() || '[]');
-        if (!currentIds.includes(ocId)) {
-            currentIds.push(ocId);
-            $('#purchase_id').val(JSON.stringify(currentIds.sort()));
-        }
+    function appendPurchaseRows(formHtml) {
+        let parser = new DOMParser();
+        let doc = parser.parseFromString(String(formHtml || ''), 'text/html');
+        let rows = doc.querySelectorAll('#bill-details tr[detail]');
+        let $details = $('#bill-details');
+        let added = 0;
+        rows.forEach(function (row) {
+            let detailId = row.getAttribute('detail');
+            if (!detailId || $details.find('tr[detail="' + detailId + '"]').length) {
+                return;
+            }
+            $details.append(document.importNode(row, true));
+            added += 1;
+        });
+        return added;
+    }
 
-        // Obtener detalles de la OC y agregarlos a la tabla
+    function addOCToDetails(oc) {
+        let normalizedId = parseInt(oc.id, 10);
+        if (!normalizedId) {
+            return;
+        }
+        if (isOcSelected(normalizedId)) {
+            syncSelectedState();
+            return;
+        }
+        selectedOCs.push({
+            id: normalizedId,
+            number: oc.number || '',
+            address: oc.address || ''
+        });
+        syncSelectedState();
+        fillDeliveryFromPurchase(oc.address || '');
+
+        let gen = (ocRequestGen[normalizedId] || 0) + 1;
+        ocRequestGen[normalizedId] = gen;
+
         $.ajax({
             url: '/accounting/modal_bill_create/',
             type: 'GET',
-            data: { 'purchases': JSON.stringify([ocId]) },
+            data: { 'purchases': JSON.stringify([normalizedId]) },
             success: function(response) {
-                fillDeliveryFromPurchase(response.first_address || '');
-                // El response contiene el form completo, necesitamos extraer solo los <tr>
-                let $temp = $('<div>').append(response.form);
-                let $newRows = $temp.find('#bill-details tr:not(.empty-row-template)');
-                
-                $newRows.each(function() {
-                    let productId = $(this).attr('product');
-                    let detailId = $(this).attr('detail');
-                    
-                    // Evitar duplicados si ya existe el mismo detalle
-                    if ($(`#bill-details tr[detail="${detailId}"]`).length === 0) {
-                        $('#bill-details').append($(this));
-                    }
-                });
-
-                // Actualizar números de OC en el header del modal
-                updateOCNumbersLabel();
+                if (ocRequestGen[normalizedId] !== gen || !isOcSelected(normalizedId)) {
+                    return;
+                }
+                fillDeliveryFromPurchase(response.first_address || oc.address || '');
+                let added = appendPurchaseRows(response.form);
+                if (!added && !$('#bill-details tr[purchase="' + normalizedId + '"]').length) {
+                    toastr.warning('La orden no tiene productos pendientes por facturar');
+                    removeOCFromDetails(normalizedId);
+                    renderAvailableOC();
+                    return;
+                }
                 sum_table();
-                
-                // Reiniciar autocompletes si es necesario
                 $('.product-table').each(function () {
                     if (!$(this).hasClass('ui-autocomplete-input')) {
                         initProductAutocomplete($(this));
                     }
                 });
+            },
+            error: function () {
+                if (ocRequestGen[normalizedId] !== gen) {
+                    return;
+                }
+                toastr.error('No se pudo cargar la orden de compra');
+                removeOCFromDetails(normalizedId);
+                renderAvailableOC();
             }
         });
     }
 
     function removeOCFromDetails(ocId) {
-        // Actualizar IDs
-        let currentIds = JSON.parse($('#purchase_id').val() || '[]');
-        currentIds = currentIds.filter(id => id != ocId);
-        $('#purchase_id').val(JSON.stringify(currentIds.sort()));
-
-        // Remover filas asociadas a esta OC
-        $(`#bill-details tr[purchase="${ocId}"]`).remove();
-
-        updateOCNumbersLabel();
+        let normalizedId = parseInt(ocId, 10);
+        ocRequestGen[normalizedId] = (ocRequestGen[normalizedId] || 0) + 1;
+        selectedOCs = selectedOCs.filter(function (oc) { return oc.id !== normalizedId; });
+        $('#bill-details tr[purchase="' + normalizedId + '"]').remove();
+        syncSelectedState();
         sum_table();
     }
 
-    function updateOCNumbersLabel() {
-        let numbers = [];
-        $('.check-oc-modal:checked').each(function() {
-            numbers.push($(this).data('number'));
-        });
-        
-        // También considerar las OCs que ya estaban si no están en la lista actual
-        // Pero la lógica de check-oc-modal debería cubrirlas si se busco al proveedor
-        
-        $('#purchases_numbers').val(numbers.join(', '));
-    }
+    rememberInitialSelection();
     {% endif %}
 
     $(document).ready(function () {

@@ -1,5 +1,5 @@
 from django.contrib.auth.decorators import login_required
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Concat
 from django.shortcuts import render
 from django.contrib.auth.models import User
 from apps.hrm.views import get_subsidiary_by_user
@@ -18,6 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from datetime import datetime
 from django.db import DatabaseError, IntegrityError, transaction
 import json
+import re
 from django.core import serializers
 from django.db.models import Min, Sum, F, Prefetch, Subquery, OuterRef, Value, Q, Exists, DecimalField
 from django.views.decorators.clickjacking import xframe_options_exempt
@@ -3132,11 +3133,37 @@ def get_pending_oc_ajax(request):
         supplier_id = request.GET.get('supplier_id')
         start_date = request.GET.get('start_date')
         end_date = request.GET.get('end_date')
-        if not supplier_id: return JsonResponse({'success': False, 'message': 'Debe seleccionar un proveedor'})
-        filters = {'supplier_id': supplier_id, 'bill_status__in': ['S', 'I'], 'status__in': ['S', 'A'], 'bill_number__isnull': False}
-        if start_date: filters['purchase_date__gte'] = start_date
-        if end_date: filters['purchase_date__lte'] = end_date
-        purchases = Purchase.objects.filter(**filters).order_by('-purchase_date')
+        search = str(request.GET.get('search') or '').strip()
+
+        filters = {'bill_status__in': ['S', 'I'], 'status__in': ['S', 'A'], 'bill_number__isnull': False}
+        if supplier_id:
+            filters['supplier_id'] = supplier_id
+        if start_date:
+            filters['purchase_date__gte'] = start_date
+        if end_date:
+            filters['purchase_date__lte'] = end_date
+
+        # Se permite buscar por texto sin exigir proveedor ni fechas.
+        if not supplier_id and not search and not start_date and not end_date:
+            return JsonResponse({'success': False, 'message': 'Seleccione un proveedor o ingrese una búsqueda'})
+
+        purchases = Purchase.objects.filter(**filters)
+
+        if search:
+            normalized, tokens = _split_search_tokens(search)
+            token_query = Q()
+            for token in tokens:
+                token_query &= (
+                    Q(bill_number__icontains=token) |
+                    Q(client_reference__names__icontains=token) |
+                    Q(client_reference_entity__names__icontains=token) |
+                    Q(supplier__name__icontains=token) |
+                    Q(delivery_address__icontains=token) |
+                    Q(purchasedetail__product__name__icontains=token)
+                )
+            purchases = purchases.filter(token_query).distinct()
+
+        purchases = purchases.order_by('-purchase_date')
         purchase_list = []
         for p in purchases:
             details_data = []
@@ -3157,24 +3184,71 @@ def get_pending_oc_ajax(request):
         return JsonResponse({'success': True, 'purchases': purchase_list})
 
 
+def _split_search_tokens(term):
+    """Normaliza un término de búsqueda quitando espacios alrededor de guiones
+    y devuelve el texto normalizado junto con sus palabras significativas.
+
+    Ejemplo: "F528 - 0173684" -> ("F528-0173684", ["F528", "0173684"])
+    """
+    normalized = re.sub(r'\s*-\s*', '-', str(term or '').strip())
+    tokens = [t for t in re.split(r'[\s\-]+', normalized) if t]
+    return normalized, tokens
+
+
 @login_required(login_url='/')
 def get_purchases_with_bill(request):
     if request.method == 'GET':
         start_date = request.GET.get('start_date')
         end_date = request.GET.get('end_date')
-        
-        if not start_date and not end_date:
-            today = datetime.now().strftime("%Y-%m-%d")
-            start_date = today
-            end_date = today
+        search = str(request.GET.get('search') or '').strip()
 
         filters = {'status__in': ['S', 'E']}
-        if start_date:
-            filters['register_date__gte'] = start_date
-        if end_date:
-            filters['register_date__lte'] = end_date
 
-        bill_set = Bill.objects.filter(**filters).prefetch_related('billpurchase_set').order_by('-id')
+        # Cuando hay una búsqueda, se ignora el rango de fechas para encontrar
+        # la factura sin importar su fecha de registro.
+        if not search:
+            if not start_date and not end_date:
+                today = datetime.now().strftime("%Y-%m-%d")
+                start_date = today
+                end_date = today
+            if start_date:
+                filters['register_date__gte'] = start_date
+            if end_date:
+                filters['register_date__lte'] = end_date
+
+        bill_set = Bill.objects.filter(**filters).select_related('supplier').prefetch_related('billpurchase_set')
+
+        if search:
+            normalized, tokens = _split_search_tokens(search)
+            bill_set = bill_set.annotate(
+                full_number=Concat(
+                    Coalesce('serial', Value('')),
+                    Value('-'),
+                    Coalesce('correlative', Value(''))
+                )
+            )
+
+            # Cada palabra debe coincidir (AND), pero el número completo
+            # "serie-correlativo" se acepta como una alternativa directa.
+            token_query = Q()
+            for token in tokens:
+                token_query &= (
+                    Q(supplier__name__icontains=token) |
+                    Q(supplier__business_name__icontains=token) |
+                    Q(supplier__ruc__icontains=token) |
+                    Q(order_number__icontains=token) |
+                    Q(delivery_address__icontains=token) |
+                    Q(serial__icontains=token) |
+                    Q(correlative__icontains=token)
+                )
+
+            query = Q(full_number__icontains=normalized)
+            if tokens:
+                query |= token_query
+
+            bill_set = bill_set.filter(query)
+
+        bill_set = bill_set.order_by('-id')
         bill_dict = []
 
         for b in bill_set:
