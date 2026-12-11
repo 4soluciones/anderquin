@@ -538,9 +538,16 @@ class OutputInvoiceGuide(Flowable):
 def get_bills_data(user_id, supplier_id, payment_status='all', start_date=None, end_date=None):
     """Función auxiliar para obtener datos de facturas"""
     user_obj = User.objects.get(id=user_id)
-    supplier_obj = Supplier.objects.get(id=supplier_id)
-    
-    bill_set = Bill.objects.filter(supplier=supplier_obj).select_related('supplier')
+
+    # 'all' (o vacío) incluye las facturas de todos los proveedores
+    if supplier_id and supplier_id != 'all':
+        supplier_obj = Supplier.objects.get(id=supplier_id)
+        bill_set = Bill.objects.filter(supplier=supplier_obj)
+    else:
+        supplier_obj = None
+        bill_set = Bill.objects.all()
+
+    bill_set = bill_set.select_related('supplier')
     
     # Filtrar por rango de fechas si se proporcionan
     if start_date and end_date:
@@ -569,12 +576,12 @@ def print_pdf_purchases_report(request):
         payment_status = request.GET.get('payment_status', 'all')
         start_date = request.GET.get('start_date', None)
         end_date = request.GET.get('end_date', None)
-        
-        if not supplier_id:
-            return HttpResponse('Error: Proveedor no especificado', status=400)
-        
+
         bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date)
-        
+
+        supplier_label = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'TODOS LOS PROVEEDORES'
+        file_supplier = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'todos_los_proveedores'
+
         # Configuración del PDF
         _a4 = (8.3 * inch, 11.7 * inch)
         ml = 0.25 * inch
@@ -609,7 +616,7 @@ def print_pdf_purchases_report(request):
             [Paragraph('JR. CARABAYA NRO. 443 - JULIACA', styles['Normal'])],
             [Paragraph('RUC: 20604193053', styles['Normal'])],
             [Paragraph(title, styles["Center_Newgot_title_small"])],
-            [Paragraph('Proveedor: ' + supplier_obj.business_name, styles['Normal'])],
+            [Paragraph('Proveedor: ' + supplier_label, styles['Normal'])],
             [Paragraph(date_range_text, styles['Normal'])],
         ]
         
@@ -676,7 +683,7 @@ def print_pdf_purchases_report(request):
                 Paragraph(f"S/ {repay_loan:,.2f}", styles['Center_Square']),
                 Paragraph(estado, styles['Center_Square']),
                 Paragraph(saldo, styles['Center_Square']),
-                Paragraph(supplier_obj.business_name, styles['Center_Square']),
+                Paragraph((bill.supplier.business_name if bill.supplier else None) or '-', styles['Center_Square']),
             ]
             data_rows.append(row)
             
@@ -740,7 +747,7 @@ def print_pdf_purchases_report(request):
         doc.build(elements)
         
         response = HttpResponse(content_type='application/pdf')
-        filename = f"reporte_estado_cuentas_{supplier_obj.business_name}_{datetime.now().strftime('%Y%m%d')}.pdf"
+        filename = f"reporte_estado_cuentas_{file_supplier}_{datetime.now().strftime('%Y%m%d')}.pdf"
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         response.write(buff.getvalue())
         
@@ -758,12 +765,12 @@ def export_excel_purchases_report(request):
         payment_status = request.GET.get('payment_status', 'all')
         start_date = request.GET.get('start_date', None)
         end_date = request.GET.get('end_date', None)
-        
-        if not supplier_id:
-            return HttpResponse('Error: Proveedor no especificado', status=400)
-        
+
         bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date)
-        
+
+        supplier_label = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'TODOS LOS PROVEEDORES'
+        file_supplier = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'todos_los_proveedores'
+
         # Crear workbook
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -812,7 +819,7 @@ def export_excel_purchases_report(request):
         ws['A3'].fill = title_fill
         
         ws.merge_cells('A4:H4')
-        ws['A4'] = f'Proveedor: {supplier_obj.business_name}'
+        ws['A4'] = f'Proveedor: {supplier_label}'
         ws['A4'].font = data_font
         ws['A4'].alignment = center_alignment
         
@@ -902,7 +909,8 @@ def export_excel_purchases_report(request):
             ws.cell(row=row, column=5, value=float(repay_loan)).border = thin_border
             ws.cell(row=row, column=6, value=estado).border = thin_border
             ws.cell(row=row, column=7, value=saldo).border = thin_border
-            ws.cell(row=row, column=8, value=supplier_obj.business_name).border = thin_border
+            supplier_name = (bill.supplier.business_name if bill.supplier else None) or '-'
+            ws.cell(row=row, column=8, value=supplier_name).border = thin_border
             
             # Aplicar formato contable personalizado con S/ a números
             # Formato: positivo;negativo;cero;texto
@@ -919,7 +927,6 @@ def export_excel_purchases_report(request):
 
             # El nombre del proveedor puede ser largo: se ajusta dentro de la celda
             ws.cell(row=row, column=8).alignment = supplier_alignment
-            supplier_name = supplier_obj.business_name or ''
             chars_per_line = 40
             line_count = max(1, (len(supplier_name) + chars_per_line - 1) // chars_per_line)
             ws.row_dimensions[row].height = 18 * line_count
@@ -970,7 +977,7 @@ def export_excel_purchases_report(request):
         
         # Guardar
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        filename = f"reporte_estado_cuentas_{supplier_obj.business_name}_{datetime.now().strftime('%Y%m%d')}.xlsx"
+        filename = f"reporte_estado_cuentas_{file_supplier}_{datetime.now().strftime('%Y%m%d')}.xlsx"
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         
         wb.save(response)

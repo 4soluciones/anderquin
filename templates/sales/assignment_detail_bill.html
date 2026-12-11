@@ -329,8 +329,8 @@
             toastr.warning('No pueden haber dos lotes con el mismo número. Corrija los números de lote duplicados en el formulario.', 'Error de Datos');
             return false;
         }
-        // Si el lote ya existe en BD: se permite guardar. El backend buscará el lote existente,
-        // agregará el ingreso si corresponde, y procesará devoluciones o ventas sobre ese lote.
+        // Si el lote ya existe para el mismo producto en el almacén seleccionado, el backend
+        // reutiliza ese lote y aumenta su stock. El mismo número de lote sí puede usarse para otro producto.
         // COMENTADO: Validación de código de venta ya no es necesaria, se genera automáticamente
         /*
         // Validar: si hay cantidad vendida, debe tener código de venta generado

@@ -4708,14 +4708,9 @@ def save_detail_to_warehouse(request):
                     if (total_entered + total_returned + sold_quantity_total_in_units) <= 0:
                         continue
 
-                    # Conflicto de lote con otro producto en mismo almacén
-                    conflict = Batch.objects.filter(
-                        batch_number__iexact=batch_number,
-                        product_store__subsidiary_store=subsidiary_store_obj
-                    ).exclude(product_store__product=product_obj).exists()
-                    if conflict:
-                        return JsonResponse({'error': f'El lote "{batch_number}" ya existe para otro producto en el almacén seleccionado.'}, status=HTTPStatus.BAD_REQUEST)
-
+                    # Si el lote ya existe para el mismo producto en el almacén, se reutiliza
+                    # y se incrementa su stock. El mismo número de lote sí puede usarse
+                    # para otro producto.
                     existing_batch = Batch.objects.filter(
                         batch_number__iexact=batch_number,
                         product_store__product=product_obj,

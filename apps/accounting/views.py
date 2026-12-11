@@ -103,12 +103,16 @@ def get_purchases_by_date(request):
         end_date = request.GET.get('end-date', '')
         pk = request.GET.get('pk', '')
         payment_status = request.GET.get('payment_status', 'all')
-        supplier_obj = Supplier.objects.get(id=pk)
         subsidiary_obj = get_subsidiary_by_user(user_obj)
-        
-        # Filtrar por rango de fechas si se proporcionan
-        bill_set = Bill.objects.filter(supplier=supplier_obj).select_related('supplier',
-                                                                             'store_destiny__subsidiary')
+
+        # 'all' (o vacío) muestra las facturas de todos los proveedores
+        if pk and pk != 'all':
+            supplier_obj = Supplier.objects.get(id=pk)
+            bill_set = Bill.objects.filter(supplier=supplier_obj)
+        else:
+            bill_set = Bill.objects.all()
+
+        bill_set = bill_set.select_related('supplier', 'store_destiny__subsidiary')
         
         if start_date and end_date:
             bill_set = bill_set.filter(register_date__range=[start_date, end_date])
@@ -142,14 +146,17 @@ def get_purchases_paid_by_date(request):
         start_date = request.GET.get('start-date', '')
         end_date = request.GET.get('end-date', '')
         pk = request.GET.get('pk', '')
-        supplier_obj = Supplier.objects.get(id=pk)
         subsidiary_obj = get_subsidiary_by_user(user_obj)
-        
+
         # Obtener solo facturas completamente pagadas usando status_pay
-        bill_set = Bill.objects.filter(
-            supplier=supplier_obj,
-            status_pay='C'  # COMPLETADA
-        ).select_related('supplier', 'store_destiny__subsidiary')
+        # 'all' (o vacío) muestra las facturas de todos los proveedores
+        if pk and pk != 'all':
+            supplier_obj = Supplier.objects.get(id=pk)
+            bill_set = Bill.objects.filter(supplier=supplier_obj, status_pay='C')
+        else:
+            bill_set = Bill.objects.filter(status_pay='C')
+
+        bill_set = bill_set.select_related('supplier', 'store_destiny__subsidiary')
         
         # Filtrar por rango de fechas si se proporcionan
         if start_date and end_date:
