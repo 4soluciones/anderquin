@@ -95,6 +95,73 @@ def get_purchases_list(request):
         })
 
 
+def _filter_bills_by_search(bill_set, search):
+    """Filtra facturas por número (serie-correlativo), pedido, proveedor o RUC.
+
+    Cada palabra ingresada debe coincidir con alguno de los campos, de modo
+    que "F528 0173684" encuentre la factura F528-0173684.
+    """
+    search = str(search or '').strip()
+    if not search:
+        return bill_set
+
+    normalized, tokens = _split_search_tokens(search)
+    bill_set = bill_set.annotate(
+        full_number=Concat(
+            Coalesce('serial', Value('')),
+            Value('-'),
+            Coalesce('correlative', Value(''))
+        )
+    )
+
+    token_query = Q()
+    for token in tokens:
+        token_query &= (
+            Q(full_number__icontains=token) |
+            Q(serial__icontains=token) |
+            Q(correlative__icontains=token) |
+            Q(order_number__icontains=token) |
+            Q(supplier__name__icontains=token) |
+            Q(supplier__business_name__icontains=token) |
+            Q(supplier__ruc__icontains=token)
+        )
+
+    query = Q(full_number__icontains=normalized)
+    if tokens:
+        query |= token_query
+    return bill_set.filter(query).distinct()
+
+
+@xframe_options_exempt
+def get_purchases_bill_suggestions(request):
+    """Sugerencias ligeras para el buscador de facturas del reporte."""
+    if request.method != 'GET':
+        return JsonResponse({'results': []}, status=HTTPStatus.OK)
+
+    term = str(request.GET.get('term', '')).strip()
+    if not term:
+        return JsonResponse({'results': []}, status=HTTPStatus.OK)
+
+    bill_set = _filter_bills_by_search(Bill.objects.all(), term)
+    bill_set = bill_set.select_related('supplier').order_by('-register_date')[:8]
+
+    results = []
+    for bill in bill_set:
+        number = f"{bill.serial or ''}-{bill.correlative or ''}".strip('-')
+        supplier_name = '-'
+        if bill.supplier:
+            supplier_name = bill.supplier.business_name or bill.supplier.name or '-'
+        results.append({
+            'id': bill.id,
+            'number': number or str(bill.id),
+            'supplier': supplier_name,
+            'date': bill.register_date.strftime('%d/%m/%Y') if bill.register_date else '-',
+            'status': 'Pagada' if bill.status_pay == 'C' else 'Pendiente',
+        })
+
+    return JsonResponse({'results': results}, status=HTTPStatus.OK)
+
+
 @xframe_options_exempt
 def get_purchases_by_date(request):
     if request.method == 'GET':
@@ -104,6 +171,7 @@ def get_purchases_by_date(request):
         end_date = request.GET.get('end-date', '')
         pk = request.GET.get('pk', '')
         payment_status = request.GET.get('payment_status', 'all')
+        search = request.GET.get('search', '')
         subsidiary_obj = get_subsidiary_by_user(user_obj)
 
         # 'all' (o vacío) muestra las facturas de todos los proveedores
@@ -114,13 +182,18 @@ def get_purchases_by_date(request):
             bill_set = Bill.objects.all()
 
         bill_set = bill_set.select_related('supplier', 'store_destiny__subsidiary')
-        
-        if start_date and end_date:
-            bill_set = bill_set.filter(register_date__range=[start_date, end_date])
-        elif start_date:
-            bill_set = bill_set.filter(register_date__gte=start_date)
-        elif end_date:
-            bill_set = bill_set.filter(register_date__lte=end_date)
+
+        # La búsqueda por factura ignora el rango de fechas para encontrar el
+        # comprobante sin importar cuándo fue registrado.
+        if str(search or '').strip():
+            bill_set = _filter_bills_by_search(bill_set, search)
+        else:
+            if start_date and end_date:
+                bill_set = bill_set.filter(register_date__range=[start_date, end_date])
+            elif start_date:
+                bill_set = bill_set.filter(register_date__gte=start_date)
+            elif end_date:
+                bill_set = bill_set.filter(register_date__lte=end_date)
 
         bill_set = _prefetch_bill_payments(bill_set)
         
@@ -147,6 +220,7 @@ def get_purchases_paid_by_date(request):
         start_date = request.GET.get('start-date', '')
         end_date = request.GET.get('end-date', '')
         pk = request.GET.get('pk', '')
+        search = request.GET.get('search', '')
         subsidiary_obj = get_subsidiary_by_user(user_obj)
 
         # Obtener solo facturas completamente pagadas usando status_pay
@@ -158,14 +232,18 @@ def get_purchases_paid_by_date(request):
             bill_set = Bill.objects.filter(status_pay='C')
 
         bill_set = bill_set.select_related('supplier', 'store_destiny__subsidiary')
-        
-        # Filtrar por rango de fechas si se proporcionan
-        if start_date and end_date:
-            bill_set = bill_set.filter(register_date__range=[start_date, end_date])
-        elif start_date:
-            bill_set = bill_set.filter(register_date__gte=start_date)
-        elif end_date:
-            bill_set = bill_set.filter(register_date__lte=end_date)
+
+        # La búsqueda por factura ignora el rango de fechas para encontrar el
+        # comprobante sin importar cuándo fue registrado.
+        if str(search or '').strip():
+            bill_set = _filter_bills_by_search(bill_set, search)
+        else:
+            if start_date and end_date:
+                bill_set = bill_set.filter(register_date__range=[start_date, end_date])
+            elif start_date:
+                bill_set = bill_set.filter(register_date__gte=start_date)
+            elif end_date:
+                bill_set = bill_set.filter(register_date__lte=end_date)
 
         bill_set = _prefetch_bill_payments(bill_set)
         bill_set = bill_set.order_by('register_date')

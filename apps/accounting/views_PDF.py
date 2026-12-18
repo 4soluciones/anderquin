@@ -535,8 +535,10 @@ class OutputInvoiceGuide(Flowable):
         canvas.restoreState()
 
 
-def get_bills_data(user_id, supplier_id, payment_status='all', start_date=None, end_date=None):
+def get_bills_data(user_id, supplier_id, payment_status='all', start_date=None, end_date=None, search=None):
     """Función auxiliar para obtener datos de facturas"""
+    from .views import _filter_bills_by_search
+
     user_obj = User.objects.get(id=user_id)
 
     # 'all' (o vacío) incluye las facturas de todos los proveedores
@@ -548,15 +550,19 @@ def get_bills_data(user_id, supplier_id, payment_status='all', start_date=None, 
         bill_set = Bill.objects.all()
 
     bill_set = bill_set.select_related('supplier')
-    
-    # Filtrar por rango de fechas si se proporcionan
-    if start_date and end_date:
-        bill_set = bill_set.filter(register_date__range=[start_date, end_date])
-    elif start_date:
-        bill_set = bill_set.filter(register_date__gte=start_date)
-    elif end_date:
-        bill_set = bill_set.filter(register_date__lte=end_date)
-    
+
+    # La búsqueda por factura ignora el rango de fechas
+    if str(search or '').strip():
+        bill_set = _filter_bills_by_search(bill_set, search)
+    else:
+        # Filtrar por rango de fechas si se proporcionan
+        if start_date and end_date:
+            bill_set = bill_set.filter(register_date__range=[start_date, end_date])
+        elif start_date:
+            bill_set = bill_set.filter(register_date__gte=start_date)
+        elif end_date:
+            bill_set = bill_set.filter(register_date__lte=end_date)
+
     # Filtrar por status_pay según el estado de pago solicitado
     if payment_status == 'paid':
         bill_set = bill_set.filter(status_pay='C')  # COMPLETADA
@@ -576,8 +582,9 @@ def print_pdf_purchases_report(request):
         payment_status = request.GET.get('payment_status', 'all')
         start_date = request.GET.get('start_date', None)
         end_date = request.GET.get('end_date', None)
+        search = request.GET.get('search', '')
 
-        bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date)
+        bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date, search)
 
         supplier_label = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'TODOS LOS PROVEEDORES'
         file_supplier = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'todos_los_proveedores'
@@ -610,7 +617,9 @@ def print_pdf_purchases_report(request):
             date_range_text = f'Desde: {start_date}'
         elif end_date:
             date_range_text = f'Hasta: {end_date}'
-        
+        if str(search or '').strip():
+            date_range_text += f' | Búsqueda: {str(search).strip()}'
+
         tbl_header = [
             [Paragraph('INDUSTRIAS ANDERQUIN EIRL', styles["Justify_Newgot_title"])],
             [Paragraph('JR. CARABAYA NRO. 443 - JULIACA', styles['Normal'])],
@@ -765,8 +774,9 @@ def export_excel_purchases_report(request):
         payment_status = request.GET.get('payment_status', 'all')
         start_date = request.GET.get('start_date', None)
         end_date = request.GET.get('end_date', None)
+        search = request.GET.get('search', '')
 
-        bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date)
+        bill_set, supplier_obj = get_bills_data(user_id, supplier_id, payment_status, start_date, end_date, search)
 
         supplier_label = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'TODOS LOS PROVEEDORES'
         file_supplier = (supplier_obj.business_name or supplier_obj.name) if supplier_obj else 'todos_los_proveedores'
@@ -831,7 +841,9 @@ def export_excel_purchases_report(request):
             date_range_text = f'Desde: {start_date}'
         elif end_date:
             date_range_text = f'Hasta: {end_date}'
-        
+        if str(search or '').strip():
+            date_range_text += f' | Búsqueda: {str(search).strip()}'
+
         ws.merge_cells('A5:H5')
         ws['A5'] = date_range_text
         ws['A5'].font = data_font

@@ -9,6 +9,7 @@ urlpatterns = [
     path('get_purchases_list/', login_required(get_purchases_list), name='get_purchases_list'),
     path('get_purchases_by_date/', login_required(get_purchases_by_date), name='get_purchases_by_date'),
     path('get_purchases_paid_by_date/', login_required(get_purchases_paid_by_date), name='get_purchases_paid_by_date'),
+    path('get_purchases_bill_suggestions/', login_required(get_purchases_bill_suggestions), name='get_purchases_bill_suggestions'),
     path('new_opening_balance/', login_required(new_opening_balance), name='new_opening_balance'),
     path('get_purchases_pay/', login_required(get_purchases_pay), name='get_purchases_pay'),
     path('new_payment_purchase/', login_required(new_payment_purchase), name='new_payment_purchase'),

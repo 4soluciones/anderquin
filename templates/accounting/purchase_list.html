@@ -10,49 +10,59 @@
     <div class="container-fluid py-2 roboto-condensed-regular" style="background-color: #e8f4f8; min-height: 100vh;">
         <div class="card border-0 shadow-lg mb-4 overflow-hidden" style="border-radius: 15px;">
             <div class="card-body border-bottom py-3" style="background: linear-gradient(180deg, #bbe0f5 0%, #90caf9 100%);">
-                <div class="row align-items-center no-gutters">
-                    <div class="col-12 col-lg-10">
-                        <div class="d-flex flex-wrap align-items-center">
-                            <div class="d-flex align-items-center mr-3 mb-2 mb-lg-0">
-                                <label class="mb-0 mr-2 text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.8rem;">Proveedor:</label>
-                                <select class="form-control form-control-sm shadow-sm" id="id-supplier" name="supplier" style="min-width: 200px; border-color: #bbdefb;">
-                                    <option value="all" selected>Todos los proveedores</option>
-                                    {% for t in supplies_set %}
-                                        <option value="{{ t.id }}">{{ t.business_name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="d-flex align-items-center mr-3 mb-2 mb-lg-0">
-                                <label class="mb-0 mr-2 text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.8rem;">Desde:</label>
-                                <input type="date" class="form-control form-control-sm shadow-sm" id="id_date_initial" value="{{ date }}" style="min-width: 140px; border-color: #bbdefb;">
-                            </div>
-                            <div class="d-flex align-items-center mr-3 mb-2 mb-lg-0">
-                                <label class="mb-0 mr-2 text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.8rem;">Hasta:</label>
-                                <input type="date" class="form-control form-control-sm shadow-sm" id="id_date_final" value="{{ date }}" style="min-width: 140px; border-color: #bbdefb;">
-                            </div>
-                            <div class="d-flex align-items-center mb-2 mb-lg-0">
-                                <select class="form-control form-control-sm shadow-sm" id="id-payment-status" name="payment_status" style="min-width: 170px; border-color: #bbdefb;">
-                                    <option value="all">Todas las facturas</option>
-                                    <option value="pending">Facturas pendientes</option>
-                                    <option value="paid">Facturas pagadas</option>
-                                </select>
-                            </div>
+                <div class="d-flex flex-wrap align-items-end" style="gap: .85rem;">
+                    <div style="flex: 0 1 300px; min-width: 240px; max-width: 300px;">
+                        <label class="mb-1 d-block text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.72rem;" for="id-invoice-search">Buscar factura</label>
+                        <div class="invoice-search-box">
+                            <i class="fas fa-search invoice-search-icon"></i>
+                            <input type="search" id="id-invoice-search" class="form-control form-control-sm invoice-search-input"
+                                   placeholder="Serie, pedido o proveedor..."
+                                   autocomplete="off" aria-label="Buscar factura">
+                            <button type="button" id="id-clear-invoice-search" class="btn btn-sm invoice-search-clear"
+                                    title="Limpiar búsqueda" aria-label="Limpiar búsqueda" style="display: none;">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            <div id="id-search-suggestions" class="invoice-search-suggestions" style="display: none;"></div>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-2 mt-2 mt-lg-0 pl-lg-2">
-                        <div class="d-flex flex-row w-100" style="gap: 0.35rem;">
-                            <button type="button" id="id_btn_show" class="btn btn-primary btn-sm shadow-sm flex-grow-1" style="border-radius: 10px;">
-                                <i class="fas fa-search-dollar"></i> Mostrar
-                            </button>
-                            <button type="button" id="id_btn_export_pdf" class="btn btn-danger btn-sm shadow-sm flex-grow-1" disabled style="border-radius: 10px;">
-                                <i class="fas fa-file-pdf"></i> PDF
-                            </button>
-                            <button type="button" id="id_btn_export_excel" class="btn btn-success btn-sm shadow-sm flex-grow-1" disabled style="border-radius: 10px;">
-                                <i class="fas fa-file-excel"></i> Excel
-                            </button>
-                        </div>
+                    <div style="flex: 0 1 210px; min-width: 180px;">
+                        <label class="mb-1 d-block text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.72rem;" for="id-supplier">Proveedor</label>
+                        <select class="form-control form-control-sm shadow-sm w-100" id="id-supplier" name="supplier" style="border-color: #bbdefb;">
+                            <option value="all" selected>Todos los proveedores</option>
+                            {% for t in supplies_set %}
+                                <option value="{{ t.id }}">{{ t.business_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div style="flex: 0 1 150px; min-width: 132px;">
+                        <label class="mb-1 d-block text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.72rem;" for="id_date_initial">Desde</label>
+                        <input type="date" class="form-control form-control-sm shadow-sm w-100" id="id_date_initial" value="{{ date }}" style="border-color: #bbdefb;">
+                    </div>
+                    <div style="flex: 0 1 150px; min-width: 132px;">
+                        <label class="mb-1 d-block text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.72rem;" for="id_date_final">Hasta</label>
+                        <input type="date" class="form-control form-control-sm shadow-sm w-100" id="id_date_final" value="{{ date }}" style="border-color: #bbdefb;">
+                    </div>
+                    <div style="flex: 0 1 175px; min-width: 160px;">
+                        <label class="mb-1 d-block text-nowrap small font-weight-bold text-uppercase" style="color: #0d47a1; font-size: 0.72rem;" for="id-payment-status">Estado de pago</label>
+                        <select class="form-control form-control-sm shadow-sm w-100" id="id-payment-status" name="payment_status" style="border-color: #bbdefb;">
+                            <option value="all">Todas las facturas</option>
+                            <option value="pending">Facturas pendientes</option>
+                            <option value="paid">Facturas pagadas</option>
+                        </select>
+                    </div>
+                    <div class="d-flex flex-nowrap" style="flex: 0 0 auto; gap: 0.35rem;">
+                        <button type="button" id="id_btn_show" class="btn btn-primary btn-sm shadow-sm" style="border-radius: 10px; white-space: nowrap;">
+                            <i class="fas fa-search-dollar"></i> Mostrar
+                        </button>
+                        <button type="button" id="id_btn_export_pdf" class="btn btn-danger btn-sm shadow-sm" disabled style="border-radius: 10px; white-space: nowrap;">
+                            <i class="fas fa-file-pdf"></i> PDF
+                        </button>
+                        <button type="button" id="id_btn_export_excel" class="btn btn-success btn-sm shadow-sm" disabled style="border-radius: 10px; white-space: nowrap;">
+                            <i class="fas fa-file-excel"></i> Excel
+                        </button>
                     </div>
                 </div>
+
             </div>
             <div class="card-body p-0 p-md-3" style="background-color: #e3f2fd;">
                 <div class="loader-container col-auto" id="loader-bill" style="display: none; width: 100%; padding-top: 3em;">
@@ -80,6 +90,96 @@
         }
         .btn-outline-primary, .btn-outline-success, .btn-outline-warning, .btn-outline-danger {
             border-width: 2px;
+        }
+        .invoice-search-box {
+            position: relative;
+        }
+        .invoice-search-icon {
+            position: absolute;
+            left: .85rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #0d47a1;
+            z-index: 2;
+            pointer-events: none;
+        }
+        .invoice-search-input {
+            height: 32px;
+            padding-left: 2.4rem;
+            padding-right: 2.4rem;
+            border: 1px solid #90caf9;
+            border-radius: 50px !important;
+            background-color: #fff;
+            box-shadow: 0 2px 8px rgba(13, 71, 161, .10);
+            transition: border-color .2s ease, box-shadow .2s ease;
+        }
+        .invoice-search-input::-webkit-search-cancel-button {
+            display: none;
+        }
+        .invoice-search-input:focus {
+            border-color: #1565c0;
+            box-shadow: 0 0 0 .2rem rgba(21, 101, 192, .18);
+        }
+        .invoice-search-clear {
+            position: absolute;
+            right: .35rem;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 2;
+            padding: .15rem .45rem;
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: #78909c;
+        }
+        .invoice-search-clear:hover {
+            background: rgba(13, 71, 161, .08);
+            color: #0d47a1;
+        }
+        .invoice-search-suggestions {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            z-index: 1050;
+            max-height: 320px;
+            overflow-y: auto;
+            padding: .3rem;
+            background: #fff;
+            border: 1px solid #bbdefb;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px rgba(13, 71, 161, .16);
+        }
+        .invoice-suggestion-item {
+            width: 100%;
+            display: block;
+            padding: .55rem .65rem;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            text-align: left;
+            transition: background-color .15s ease;
+        }
+        .invoice-suggestion-item:hover, .invoice-suggestion-item.active {
+            background-color: #e3f2fd;
+        }
+        .invoice-suggestion-number {
+            font-weight: 700;
+            color: #0d47a1;
+        }
+        .invoice-suggestion-meta {
+            font-size: .75rem;
+            color: #607d8b;
+        }
+        .invoice-search-hint {
+            display: inline-block;
+            padding: .45rem .75rem;
+            border-radius: 50px;
+            background: rgba(255, 255, 255, .78);
+            color: #0d47a1;
+            font-size: .78rem;
+            font-weight: 600;
+            box-shadow: 0 2px 6px rgba(13, 71, 161, .08);
         }
     </style>
 
@@ -154,72 +254,215 @@
             '</div>' +
             '</div>';
 
-        $("#id_btn_show").click(function () {
+        function currentSearch() {
+            return String($('#id-invoice-search').val() || '').trim();
+        }
+
+        function updateSearchStatus(count) {
+            let term = currentSearch();
+            if (term) {
+                $('#id-search-status').html('<i class="fas fa-check-circle mr-1"></i> ' +
+                    count + ' factura' + (count === 1 ? '' : 's') + ' encontrada' + (count === 1 ? '' : 's') +
+                    ' para "<strong>' + $('<div>').text(term).html() + '</strong>"');
+            } else if (count > 0) {
+                $('#id-search-status').html('<i class="fas fa-check-circle mr-1"></i> ' +
+                    count + ' factura' + (count === 1 ? '' : 's') + ' en el rango seleccionado');
+            } else {
+                $('#id-search-status').html('<i class="fas fa-lightbulb mr-1"></i> Escriba para buscar en todas las fechas');
+            }
+        }
+
+        let purchasesRequest = null;
+
+        function loadPurchases() {
             let _start_date = $('#id_date_initial').val();
             let _end_date = $('#id_date_final').val();
             let _combo = $('#id-supplier').val();
             let _payment_status = $('#id-payment-status').val();
-            
-            if (_combo) {
-                $('#table-list-purchase').empty();
-                $('#loader-bill').html(loader).show()
-                
-                // Determinar la URL según el estado de pago
-                let url = '/accounting/get_purchases_by_date/';
-                if (_payment_status === 'paid') {
-                    url = '/accounting/get_purchases_paid_by_date/';
-                }
-                
-                $.ajax({
-                    url: url,
-                    async: true,
-                    dataType: 'json',
-                    type: 'GET',
-                    data: {
-                        'start-date': _start_date, 
-                        'end-date': _end_date, 
-                        'pk': _combo,
-                        'payment_status': _payment_status
-                    },
-                    contentType: 'application/json;charset=UTF-8',
-                    headers: {"X-CSRFToken": '{{ csrf_token }}'},
-                    success: function (response, textStatus, xhr) {
-                        if (xhr.status === 200) {
-                            $('#table-list-purchase').html(response.grid);
-                            $('#loader-bill').hide();
-                            // Habilitar botones de exportación
-                            $('#id_btn_export_pdf').prop('disabled', false);
-                            $('#id_btn_export_excel').prop('disabled', false);
-                        }
-                    },
-                    error: function (jqXhr, textStatus, xhr) {
-                        // $('#table-list-purchase').html(jqXhr.grid);
-                        toastr.error(jqXhr.responseJSON.detalle, '¡MENSAJE!');
+            let _search = currentSearch();
+
+            if (!_combo) {
+                toastr.warning('Seleccione el proveedor', 'Mensaje');
+                return;
+            }
+
+            $('#table-list-purchase').empty();
+            $('#loader-bill').html(loader).show();
+
+            // Determinar la URL según el estado de pago
+            let url = '/accounting/get_purchases_by_date/';
+            if (_payment_status === 'paid') {
+                url = '/accounting/get_purchases_paid_by_date/';
+            }
+
+            if (purchasesRequest) {
+                purchasesRequest.abort();
+            }
+            purchasesRequest = $.ajax({
+                url: url,
+                async: true,
+                dataType: 'json',
+                type: 'GET',
+                data: {
+                    'start-date': _start_date,
+                    'end-date': _end_date,
+                    'pk': _combo,
+                    'payment_status': _payment_status,
+                    'search': _search
+                },
+                contentType: 'application/json;charset=UTF-8',
+                headers: {"X-CSRFToken": '{{ csrf_token }}'},
+                success: function (response, textStatus, xhr) {
+                    if (xhr.status === 200) {
+                        $('#table-list-purchase').html(response.grid);
                         $('#loader-bill').hide();
+                        updateSearchStatus($('#table-list-purchase tr.bill').length);
+                        // Habilitar botones de exportación
+                        $('#id_btn_export_pdf').prop('disabled', false);
+                        $('#id_btn_export_excel').prop('disabled', false);
                     }
+                },
+                error: function (jqXhr, textStatus) {
+                    if (textStatus === 'abort') {
+                        return;
+                    }
+                    let message = 'No se pudo realizar la búsqueda';
+                    if (jqXhr.responseJSON) {
+                        message = jqXhr.responseJSON.detalle || jqXhr.responseJSON.message || message;
+                    }
+                    toastr.error(message, '¡MENSAJE!');
+                    $('#loader-bill').hide();
+                }
+            });
+        }
+
+        $("#id_btn_show").click(function () {
+            hideSuggestions();
+            loadPurchases();
+        });
+
+        let searchDebounce = null;
+        let suggestionsRequest = null;
+
+        function hideSuggestions() {
+            $('#id-search-suggestions').hide().empty();
+        }
+
+        function renderSuggestions(results) {
+            let container = $('#id-search-suggestions').empty();
+            if (!results || !results.length) {
+                hideSuggestions();
+                return;
+            }
+            $.each(results, function (index, item) {
+                let button = $('<button>', {
+                    type: 'button',
+                    'class': 'invoice-suggestion-item',
+                    'data-number': item.number
                 });
-            } else {
-                toastr.warning('Seleccione el proveedor', 'Mensaje')
+                button.append($('<div>', {'class': 'invoice-suggestion-number'}).text(item.number));
+                button.append($('<div>', {'class': 'invoice-suggestion-meta'})
+                    .text(item.supplier + '  |  ' + item.date + '  |  ' + item.status));
+                container.append(button);
+            });
+            container.show();
+        }
+
+        function fetchSuggestions(term) {
+            if (suggestionsRequest) {
+                suggestionsRequest.abort();
+            }
+            suggestionsRequest = $.ajax({
+                url: '/accounting/get_purchases_bill_suggestions/',
+                dataType: 'json',
+                type: 'GET',
+                data: {'term': term},
+                success: function (response) {
+                    renderSuggestions(response.results);
+                },
+                error: function (jqXhr, status) {
+                    if (status !== 'abort') {
+                        hideSuggestions();
+                    }
+                }
+            });
+        }
+
+        $(document).on('input', '#id-invoice-search', function () {
+            let term = currentSearch();
+            $('#id-clear-invoice-search').toggle(term.length > 0);
+
+            clearTimeout(searchDebounce);
+            if (!term) {
+                hideSuggestions();
+                updateSearchStatus(0);
+                searchDebounce = setTimeout(function () {
+                    loadPurchases();
+                }, 350);
+                return;
+            }
+            searchDebounce = setTimeout(function () {
+                fetchSuggestions(term);
+                loadPurchases();
+            }, 400);
+        });
+
+        $(document).on('keydown', '#id-invoice-search', function (event) {
+            if (event.key === 'Escape') {
+                $('#id-invoice-search').val('');
+                $('#id-clear-invoice-search').hide();
+                hideSuggestions();
+                clearTimeout(searchDebounce);
+                loadPurchases();
             }
         });
 
+        $(document).on('keypress', '#id-invoice-search', function (event) {
+            if (event.which === 13) {
+                event.preventDefault();
+                clearTimeout(searchDebounce);
+                hideSuggestions();
+                loadPurchases();
+            }
+        });
+
+        $(document).on('click', '#id-clear-invoice-search', function () {
+            clearTimeout(searchDebounce);
+            $('#id-invoice-search').val('').trigger('focus');
+            $(this).hide();
+            hideSuggestions();
+            loadPurchases();
+        });
+
+        $(document).on('click', '.invoice-suggestion-item', function () {
+            clearTimeout(searchDebounce);
+            $('#id-invoice-search').val($(this).attr('data-number'));
+            $('#id-clear-invoice-search').show();
+            hideSuggestions();
+            loadPurchases();
+        });
+
+        $(document).on('click', function (event) {
+            if (!$(event.target).closest('.invoice-search-box').length) {
+                hideSuggestions();
+            }
+        });
+
+        function commonExportParams() {
+            return {
+                'supplier_id': $('#id-supplier').val(),
+                'payment_status': $('#id-payment-status').val(),
+                'start_date': $('#id_date_initial').val(),
+                'end_date': $('#id_date_final').val(),
+                'search': currentSearch()
+            };
+        }
+
         // Exportar a PDF
         $("#id_btn_export_pdf").click(function () {
-            let _combo = $('#id-supplier').val();
-            let _payment_status = $('#id-payment-status').val();
-            let _start_date = $('#id_date_initial').val();
-            let _end_date = $('#id_date_final').val();
-            
-            if (_combo) {
-                let url = '/accounting/print_pdf_purchases_report/';
-                let params = new URLSearchParams({
-                    'supplier_id': _combo,
-                    'payment_status': _payment_status,
-                    'start_date': _start_date,
-                    'end_date': _end_date
-                });
-                
-                window.open(url + '?' + params.toString(), '_blank');
+            if ($('#id-supplier').val()) {
+                let params = new URLSearchParams(commonExportParams());
+                window.open('/accounting/print_pdf_purchases_report/?' + params.toString(), '_blank');
             } else {
                 toastr.warning('Seleccione el proveedor', 'Mensaje')
             }
@@ -227,21 +470,9 @@
 
         // Exportar a Excel
         $("#id_btn_export_excel").click(function () {
-            let _combo = $('#id-supplier').val();
-            let _payment_status = $('#id-payment-status').val();
-            let _start_date = $('#id_date_initial').val();
-            let _end_date = $('#id_date_final').val();
-            
-            if (_combo) {
-                let url = '/accounting/export_excel_purchases_report/';
-                let params = new URLSearchParams({
-                    'supplier_id': _combo,
-                    'payment_status': _payment_status,
-                    'start_date': _start_date,
-                    'end_date': _end_date
-                });
-                
-                window.open(url + '?' + params.toString(), '_blank');
+            if ($('#id-supplier').val()) {
+                let params = new URLSearchParams(commonExportParams());
+                window.open('/accounting/export_excel_purchases_report/?' + params.toString(), '_blank');
             } else {
                 toastr.warning('Seleccione el proveedor', 'Mensaje')
             }
